@@ -36,3 +36,14 @@ export async function getSignedWorkOrderUrl(filePath: string): Promise<string | 
   }
   return data.signedUrl;
 }
+
+export async function getSignedIncidentUrl(filePath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage
+    .from('incidentes')
+    .createSignedUrl(filePath, 60 * 30);
+  if (error || !data) {
+    console.error('Error generando URL firmada de incidente:', error);
+    return null;
+  }
+  return data.signedUrl;
+}

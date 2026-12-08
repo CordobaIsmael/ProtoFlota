@@ -214,3 +214,58 @@ export interface WorkOrder {
   updated_at: string;
 }
 
+export type IncidentType =
+  | 'MECANICO'
+  | 'CHOQUE_SINIESTRO'
+  | 'NEUMATICO'
+  | 'LONA_CAJA'
+  | 'ELECTRICO'
+  | 'MULTA'
+  | 'OTRO';
+
+export type IncidentSeverity = 'CRITICO' | 'MEDIO' | 'LEVE';
+export type IncidentStatus = 'PENDIENTE' | 'EN_TALLER' | 'RESUELTO' | 'DESCARTADO';
+
+export interface FleetIncident {
+  id: string;
+  incident_number: number;
+  company: CompanyName;
+  incident_date: string;
+  due_date: string | null;
+  vehicle_id: string | null;
+  vehicle_plate: string;
+  semi_id: string | null;
+  semi_plate: string | null;
+  driver_id: string | null;
+  driver_name: string | null;
+  incident_type: IncidentType;
+  severity: IncidentSeverity;
+  title: string;
+  description: string | null;
+  odometer_km: number | null;
+  reported_by: string;
+  status: IncidentStatus;
+  work_order_id: string | null;
+  estimated_cost: number | null;
+  photo_path: string | null;
+  photo_name: string | null;
+  resolution_notes: string | null;
+  resolved_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OtDraftFromIncident {
+  incidentId: string;
+  incidentNumber: number;
+  company: CompanyName;
+  vehicleId: string | null;
+  vehiclePlate: string;
+  semiId: string | null;
+  driverId: string | null;
+  category: OtCategory;
+  tasks: string;
+}
+
+

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
+  BarChart3,
   ClipboardList,
   FileStack,
   Layers,
@@ -17,6 +18,7 @@ import { DashboardTab } from './components/DashboardTab';
 import { DriversTab } from './components/DriversTab';
 import { FleetTab } from './components/FleetTab';
 import { PdfBundleModal, type PdfBundleInitialSelection } from './components/PdfBundleModal';
+import { ReportsIncidentsTab } from './components/ReportsIncidentsTab';
 import { SettingsGpsTab } from './components/SettingsGpsTab';
 import { WorkOrdersTab } from './components/WorkOrdersTab';
 import { supabase } from './lib/supabase';
@@ -27,14 +29,16 @@ import type {
   DocumentRequirement,
   Driver,
   EntityType,
+  FleetIncident,
   GpsIntegration,
+  OtDraftFromIncident,
   OtProvider,
   Vehicle,
   WhatsAppLog,
   WorkOrder,
 } from './types/fleet';
 
-type TabKey = 'dashboard' | 'fleet' | 'drivers' | 'orders' | 'settings';
+type TabKey = 'dashboard' | 'fleet' | 'drivers' | 'orders' | 'reports' | 'settings';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -56,6 +60,8 @@ export function App() {
   const [gpsIntegrations, setGpsIntegrations] = useState<GpsIntegration[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
   const [otProviders, setOtProviders] = useState<OtProvider[]>([]);
+  const [incidents, setIncidents] = useState<FleetIncident[]>([]);
+  const [pendingOtDraft, setPendingOtDraft] = useState<OtDraftFromIncident | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [pdfModalSelection, setPdfModalSelection] = useState<PdfBundleInitialSelection | null>(null);
   const [bulkEntityType, setBulkEntityType] = useState<EntityType | null>(null);
@@ -77,7 +83,7 @@ export function App() {
     if (!session) return;
     setLoadingData(true);
     try {
-      const [vRes, dRes, sRes, rRes, docRes, waRes, gpsRes, otRes, provRes] = await Promise.all([
+      const [vRes, dRes, sRes, rRes, docRes, waRes, gpsRes, otRes, provRes, incRes] = await Promise.all([
         supabase.from('vehicles').select('*').order('plate', { ascending: true }),
         supabase.from('drivers').select('*').order('full_name', { ascending: true }),
         supabase.from('active_sets').select('*').order('created_at', { ascending: false }),
@@ -87,6 +93,7 @@ export function App() {
         supabase.from('gps_integrations').select('*').order('provider', { ascending: true }),
         supabase.from('work_orders').select('*').order('issue_date', { ascending: false }).order('ot_number', { ascending: false }),
         supabase.from('ot_providers').select('*').order('name', { ascending: true }),
+        supabase.from('fleet_incidents').select('*').order('incident_date', { ascending: false }).order('incident_number', { ascending: false }),
       ]);
 
       if (vRes.data) setVehicles(vRes.data as Vehicle[]);
@@ -98,6 +105,7 @@ export function App() {
       if (gpsRes.data) setGpsIntegrations(gpsRes.data as GpsIntegration[]);
       if (otRes.data) setWorkOrders(otRes.data as WorkOrder[]);
       if (provRes.data) setOtProviders(provRes.data as OtProvider[]);
+      if (incRes.data) setIncidents(incRes.data as FleetIncident[]);
     } finally {
       setLoadingData(false);
     }
@@ -126,8 +134,10 @@ export function App() {
     { key: 'fleet', label: 'Flota', mobileLabel: 'Flota', icon: Truck },
     { key: 'drivers', label: 'Choferes', mobileLabel: 'Choferes', icon: Users },
     { key: 'orders', label: 'Órdenes (OT)', mobileLabel: 'Órdenes', icon: ClipboardList },
+    { key: 'reports', label: 'Reportes e Incidentes', mobileLabel: 'Reportes', icon: BarChart3 },
     { key: 'settings', label: 'GPS y Reglas', mobileLabel: 'GPS', icon: Radio },
   ];
+  const mobileNavItems = navItems.filter((n) => n.key !== 'settings');
 
   function handleNavClick(next: TabKey) {
     setTab(next);
@@ -153,6 +163,10 @@ export function App() {
     companyFilter === 'ALL'
       ? workOrders
       : workOrders.filter((w) => w.company === companyFilter);
+  const filteredIncidents =
+    companyFilter === 'ALL'
+      ? incidents
+      : incidents.filter((i) => i.company === companyFilter);
 
   const companyCounts = {
     ALL: vehicles.filter((v) => v.status !== 'BAJA').length,
@@ -296,6 +310,16 @@ export function App() {
             </button>
             <button
               type="button"
+              onClick={() => handleNavClick('settings')}
+              title="GPS y Reglas"
+              className={`md:hidden p-2 rounded-xl ${
+                tab === 'settings' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Radio className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => supabase.auth.signOut()}
               title="Cerrar sesión"
               className="md:hidden p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white"
@@ -420,6 +444,34 @@ export function App() {
                 session.user.email?.split('@')[0] ||
                 'Administración'
               }
+              initialDraft={pendingOtDraft}
+              onConsumeDraft={() => setPendingOtDraft(null)}
+              onReload={loadAllData}
+            />
+          )}
+
+          {tab === 'reports' && (
+            <ReportsIncidentsTab
+              incidents={filteredIncidents}
+              workOrders={filteredOrders}
+              allVehicles={vehicles}
+              allDrivers={drivers}
+              activeSets={activeSets}
+              defaultCompany={companyFilter === 'ALL' ? 'INTERPROVINCIAL' : companyFilter}
+              userId={session.user.id}
+              userLabel={
+                (session.user.user_metadata?.full_name as string | undefined) ||
+                session.user.email?.split('@')[0] ||
+                'Administración'
+              }
+              onCreateOtFromIncident={(draft) => {
+                setPendingOtDraft(draft);
+                setTab('orders');
+              }}
+              onNavigateVehicle={(id) => {
+                setSelectedVehicleId(id);
+                setTab('fleet');
+              }}
               onReload={loadAllData}
             />
           )}
@@ -438,7 +490,7 @@ export function App() {
       {/* Mobile Bottom Navigation */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 safe-bottom shadow-lg">
         <div className="grid grid-cols-5">
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;
             return (

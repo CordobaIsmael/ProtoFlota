@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertCircle,
   Building2,
@@ -29,6 +29,7 @@ import type {
   CompanyName,
   Driver,
   OtCategory,
+  OtDraftFromIncident,
   OtProvider,
   OtStatus,
   OtType,
@@ -47,6 +48,8 @@ interface WorkOrdersTabProps {
   defaultCompany: CompanyName;
   userId: string;
   userLabel: string;
+  initialDraft?: OtDraftFromIncident | null;
+  onConsumeDraft?: () => void;
   onReload: () => Promise<void>;
 }
 
@@ -83,6 +86,8 @@ export function WorkOrdersTab({
   defaultCompany,
   userId,
   userLabel,
+  initialDraft,
+  onConsumeDraft,
   onReload,
 }: WorkOrdersTabProps) {
   const [subTab, setSubTab] = useState<'orders' | 'providers'>('orders');
@@ -107,6 +112,7 @@ export function WorkOrdersTab({
   const [tasks, setTasks] = useState('');
   const [authorizedBy, setAuthorizedBy] = useState(userLabel);
   const [conditionsText, setConditionsText] = useState(DEFAULT_OT_CONDITIONS);
+  const [linkedIncidentId, setLinkedIncidentId] = useState<string | null>(null);
   const [savingOt, setSavingOt] = useState(false);
   const [otError, setOtError] = useState<string | null>(null);
   const [createdBanner, setCreatedBanner] = useState<{
@@ -198,9 +204,40 @@ export function WorkOrdersTab({
     }
   }
 
+  // Auto-open New OT modal pre-filled when triggered from a Fleet Incident
+  useEffect(() => {
+    if (!initialDraft) return;
+    setSubTab('orders');
+    setOtError(null);
+    setCreatedBanner(null);
+    setOtType('GENERAL');
+    setOtCompany(initialDraft.company);
+    setIssueDate(new Date().toISOString().slice(0, 10));
+    setCategory(initialDraft.category === 'COMBUSTIBLE' ? 'TALLER' : initialDraft.category);
+    setQuickProvCat(initialDraft.category === 'COMBUSTIBLE' ? 'TALLER' : initialDraft.category);
+    setProviderId('');
+    setCustomProviderName('');
+    setVehicleId(initialDraft.vehicleId ?? '');
+    setCustomVehiclePlate(initialDraft.vehicleId ? '' : initialDraft.vehiclePlate);
+    setSemiId(initialDraft.semiId ?? '');
+    setDriverId(initialDraft.driverId ?? '');
+    setCustomDriverName('');
+    setFuelLiters('');
+    setTasks(initialDraft.tasks);
+    setAuthorizedBy(userLabel);
+    setConditionsText(DEFAULT_OT_CONDITIONS);
+    setLinkedIncidentId(initialDraft.incidentId);
+    setShowQuickProvider(false);
+    setShowNewOt(true);
+    fetchNextNumber(initialDraft.company, 'GENERAL');
+    onConsumeDraft?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialDraft]);
+
   async function openNewOtModal(type: OtType) {
     setOtError(null);
     setCreatedBanner(null);
+    setLinkedIncidentId(null);
     setOtType(type);
     setOtCompany(defaultCompany);
     setIssueDate(new Date().toISOString().slice(0, 10));
@@ -392,6 +429,15 @@ export function WorkOrdersTab({
 
       if (insErr) throw insErr;
 
+      // If created from a Fleet Incident, link the OT and move incident to EN_TALLER automatically
+      if (linkedIncidentId && insertedOt) {
+        await supabase
+          .from('fleet_incidents')
+          .update({ work_order_id: insertedOt.id, status: 'EN_TALLER' })
+          .eq('id', linkedIncidentId);
+        setLinkedIncidentId(null);
+      }
+
       const blobUrl = URL.createObjectURL(pdfResult.blob);
       setCreatedBanner({
         ot: insertedOt as WorkOrder,
@@ -532,6 +578,18 @@ export function WorkOrdersTab({
         })
         .eq('id', editingOt.id);
       if (error) throw error;
+
+      // If this OT is now FACTURADA, automatically resolve any linked fleet incident!
+      if (editStatus === 'FACTURADA') {
+        await supabase
+          .from('fleet_incidents')
+          .update({
+            status: 'RESUELTO',
+            resolved_at: new Date().toISOString(),
+          })
+          .eq('work_order_id', editingOt.id)
+          .neq('status', 'RESUELTO');
+      }
 
       setEditingOt(null);
       await onReload();
