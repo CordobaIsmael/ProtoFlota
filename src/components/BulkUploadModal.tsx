@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { companyLabel } from '../lib/compliance';
-import { supabase } from '../lib/supabase';
+import { supabase, validateUploadFile } from '../lib/supabase';
 import type { CompanyName, DocumentRequirement, Driver, EntityType, Vehicle } from '../types/fleet';
 
 interface BulkUploadModalProps {
@@ -160,8 +160,10 @@ export function BulkUploadModal({
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0];
     if (!picked) return;
-    if (picked.size > 10 * 1024 * 1024) {
-      setError('El archivo supera el máximo de 10 MB.');
+    const validationError = validateUploadFile(picked, 10);
+    if (validationError) {
+      setError(validationError);
+      e.target.value = '';
       return;
     }
     setError(null);

@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { extractAfipQrFromFile, type AfipQrData } from '../lib/afipQr';
 import { companyBadgeStyle, companyLabel, formatDateAr } from '../lib/compliance';
-import { getSignedWorkOrderUrl, supabase } from '../lib/supabase';
+import { getSignedWorkOrderUrl, supabase, validateUploadFile } from '../lib/supabase';
 import { DEFAULT_OT_CONDITIONS, generateWorkOrderPdf } from '../lib/workOrderPdf';
 import type {
   ActiveSet,
@@ -366,6 +366,11 @@ export function WorkOrdersTab({
       const finalVehiclePlate = selectedVehicle?.plate || customVehiclePlate.trim().toUpperCase() || null;
       const finalSemiPlate = selectedSemi?.plate || null;
       const litersVal = fuelLiters ? Number(fuelLiters) : null;
+      if (litersVal !== null && (!Number.isFinite(litersVal) || litersVal < 0)) {
+        setOtError('Ingresá una cantidad de litros válida mayor o igual a 0.');
+        setSavingOt(false);
+        return;
+      }
 
       // 1. Generate Official PDF matching Interprovincial / Otapeya letterhead
       const pdfResult = await generateWorkOrderPdf({
@@ -521,10 +526,22 @@ export function WorkOrdersTab({
 
   async function handleInvoiceFileSelected(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0] ?? null;
-    setInvoiceFile(picked);
     setQrResult(null);
     setQrNotice(null);
-    if (!picked) return;
+    if (!picked) {
+      setInvoiceFile(null);
+      return;
+    }
+
+    const validationError = validateUploadFile(picked, 15);
+    if (validationError) {
+      setInvoiceFile(null);
+      setQrNotice(validationError);
+      e.target.value = '';
+      return;
+    }
+
+    setInvoiceFile(picked);
 
     setScanningQr(true);
     try {
@@ -553,7 +570,14 @@ export function WorkOrdersTab({
     if (!editingOt) return;
     setSavingEdit(true);
     try {
-      let invPath = editingOt.invoice_file_path;
+      const parsedFinalAmount = editFinalAmount ? Number(editFinalAmount) : null;
+      if (parsedFinalAmount !== null && (!Number.isFinite(parsedFinalAmount) || parsedFinalAmount < 0)) {
+        setQrNotice('El precio final debe ser un monto válido mayor o igual a 0.');
+        return;
+      }
+
+      const oldInvoicePath = editingOt.invoice_file_path;
+      let invPath = oldInvoicePath;
       let invName = editingOt.invoice_file_name;
 
       if (invoiceFile) {
@@ -572,13 +596,17 @@ export function WorkOrdersTab({
         .update({
           status: editStatus,
           invoice_number: editInvoiceNum.trim() || null,
-          final_amount: editFinalAmount ? Number(editFinalAmount) : null,
+          final_amount: parsedFinalAmount,
           notes: editNotes.trim() || null,
           invoice_file_path: invPath,
           invoice_file_name: invName,
         })
         .eq('id', editingOt.id);
       if (error) throw error;
+
+      if (invoiceFile && oldInvoicePath && oldInvoicePath !== invPath) {
+        await supabase.storage.from('ordenes-trabajo').remove([oldInvoicePath]);
+      }
 
       // If this OT is now FACTURADA, automatically resolve any linked fleet incident!
       if (editStatus === 'FACTURADA') {

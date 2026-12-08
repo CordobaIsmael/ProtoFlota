@@ -71,33 +71,64 @@ function decodeBase64Json(b64: string): Record<string, unknown> | null {
   }
 }
 
+function isOfficialAfipHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return (
+    h === 'afip.gob.ar' ||
+    h.endsWith('.afip.gob.ar') ||
+    h === 'arca.gob.ar' ||
+    h.endsWith('.arca.gob.ar')
+  );
+}
+
 export function parseAfipQrContent(qrText: string): AfipQrData | null {
   const trimmed = qrText.trim();
-  let encodedParam: string | null = null;
+  if (!trimmed || trimmed.length > 4096) return null;
 
+  let encodedParam: string | null = null;
   try {
     const url = new URL(trimmed);
+    if (url.protocol !== 'https:' || !isOfficialAfipHost(url.hostname)) {
+      return null;
+    }
     encodedParam = url.searchParams.get('p');
   } catch {
-    const match = trimmed.match(/[?&]p=([^&\s]+)/i);
-    if (match) encodedParam = match[1];
+    return null;
   }
 
-  if (!encodedParam) return null;
+  if (!encodedParam || encodedParam.length > 3072) return null;
 
   const payload = decodeBase64Json(encodedParam);
-  if (!payload) return null;
+  if (!payload || typeof payload !== 'object') return null;
 
   const ptoVta = Number(payload.ptoVta ?? 0);
   const tipoCmp = Number(payload.tipoCmp ?? 0);
   const nroCmp = Number(payload.nroCmp ?? 0);
   const importe = Number(payload.importe ?? 0);
 
-  if (!Number.isFinite(importe) || nroCmp <= 0) return null;
+  if (
+    !Number.isInteger(ptoVta) ||
+    ptoVta < 0 ||
+    ptoVta > 99999 ||
+    !Number.isInteger(tipoCmp) ||
+    tipoCmp <= 0 ||
+    !Number.isInteger(nroCmp) ||
+    nroCmp <= 0 ||
+    nroCmp > 99999999 ||
+    !Number.isFinite(importe) ||
+    importe < 0 ||
+    importe > 1_000_000_000
+  ) {
+    return null;
+  }
 
-  const moneda = String(payload.moneda || 'PES').toUpperCase();
-  const cotizacion = Number(payload.ctz ?? 1) || 1;
+  const moneda = String(payload.moneda || 'PES').toUpperCase().slice(0, 6);
+  const rawCtz = Number(payload.ctz ?? 1);
+  const cotizacion = Number.isFinite(rawCtz) && rawCtz > 0 ? rawCtz : 1;
   const importeArs = moneda === 'PES' ? importe : Math.round(importe * cotizacion * 100) / 100;
+  const rawFecha = typeof payload.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.fecha)
+    ? payload.fecha
+    : null;
 
   const tipoInfo = TIPO_CMP_MAP[tipoCmp] ?? { label: `Comprobante ${tipoCmp}`, letter: `C${tipoCmp}` };
   const ptoStr = String(ptoVta).padStart(ptoVta >= 10000 ? 5 : 4, '0');
@@ -107,7 +138,7 @@ export function parseAfipQrContent(qrText: string): AfipQrData | null {
   return {
     rawUrl: trimmed,
     ver: Number(payload.ver ?? 1),
-    fecha: typeof payload.fecha === 'string' ? payload.fecha : null,
+    fecha: rawFecha,
     cuitEmisor: formatCuit(payload.cuit as string | number | undefined),
     ptoVta,
     tipoCmp,
@@ -120,7 +151,7 @@ export function parseAfipQrContent(qrText: string): AfipQrData | null {
     moneda,
     cotizacion,
     nroDocRec: formatCuit(payload.nroDocRec as string | number | undefined),
-    codAut: payload.codAut !== undefined && payload.codAut !== null ? String(payload.codAut) : null,
+    codAut: payload.codAut !== undefined && payload.codAut !== null ? String(payload.codAut).replace(/[^\w-]/g, '') : null,
   };
 }
 

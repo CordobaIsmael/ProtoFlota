@@ -10,7 +10,7 @@ npm run dev
 
 Abrí `http://localhost:5173` en tu PC (o la dirección `Network: http://192.168.x.x:5173` desde el navegador de tu celular).
 
-1. Hacé clic en **Crear cuenta Admin** para crear tu usuario (y el de Administración).
+1. Ingresá con un usuario autorizado (los nuevos administradores se invitan desde Supabase Authentication y se habilitan en `public.profiles` con `role = 'admin'` y `is_active = true`).
 2. Los choferes **no tienen usuario**: solo reciben indicaciones por WhatsApp.
 
 ## Cómo publicarlo gratis para acceder desde cualquier celular (4G/5G)

@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { companyBadgeStyle, companyLabel, formatDateAr } from '../lib/compliance';
 import { downloadExcelCsv } from '../lib/csvExport';
-import { getSignedIncidentUrl, supabase } from '../lib/supabase';
+import { getSignedIncidentUrl, supabase, validateUploadFile } from '../lib/supabase';
 import type {
   ActiveSet,
   CompanyName,
@@ -408,7 +408,8 @@ export function ReportsIncidentsTab({
 
     setSaving(true);
     try {
-      let photoPath = editingInc?.photo_path ?? null;
+      const oldPhotoPath = editingInc?.photo_path ?? null;
+      let photoPath = oldPhotoPath;
       let photoName = editingInc?.photo_name ?? null;
 
       if (photoFile) {
@@ -456,6 +457,9 @@ export function ReportsIncidentsTab({
           .update(payload)
           .eq('id', editingInc.id);
         if (error) throw error;
+        if (photoFile && oldPhotoPath && oldPhotoPath !== photoPath) {
+          await supabase.storage.from('incidentes').remove([oldPhotoPath]);
+        }
       } else {
         const { error } = await supabase.from('fleet_incidents').insert(payload);
         if (error) throw error;
@@ -1465,9 +1469,21 @@ export function ReportsIncidentsTab({
                   <input
                     type="file"
                     accept="image/*,application/pdf"
-                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                      setPhotoFile(e.target.files?.[0] ?? null)
-                    }
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      const picked = e.target.files?.[0] ?? null;
+                      if (!picked) {
+                        setPhotoFile(null);
+                        return;
+                      }
+                      const validationError = validateUploadFile(picked, 10);
+                      if (validationError) {
+                        setFormError(validationError);
+                        e.target.value = '';
+                        return;
+                      }
+                      setFormError(null);
+                      setPhotoFile(picked);
+                    }}
                     className="hidden"
                   />
                 </label>

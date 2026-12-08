@@ -1,6 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { X, Upload, ExternalLink, ShieldAlert, CheckCircle2, FileText, Trash2 } from 'lucide-react';
-import { supabase, getSignedDocumentUrl } from '../lib/supabase';
+import {
+  supabase,
+  getSignedDocumentUrl,
+  validateUploadFile,
+  removeUnreferencedComplianceFiles,
+} from '../lib/supabase';
 import type { ComplianceDocument, DocStatus, DocumentRequirement } from '../types/fleet';
 
 interface DocumentModalProps {
@@ -40,8 +45,10 @@ export function DocumentModal({
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      setError('El archivo supera el máximo de 10 MB.');
+    const validationError = validateUploadFile(file, 10);
+    if (validationError) {
+      setError(validationError);
+      e.target.value = '';
       return;
     }
     setError(null);
@@ -106,6 +113,9 @@ export function DocumentModal({
           .update(payload)
           .eq('id', existingDoc.id);
         if (updateErr) throw updateErr;
+        if (selectedFile && filePath && filePath !== finalPath) {
+          await removeUnreferencedComplianceFiles([filePath]);
+        }
       } else {
         const { error: insertErr } = await supabase
           .from('compliance_documents')
@@ -126,14 +136,15 @@ export function DocumentModal({
     if (!existingDoc) return;
     setSaving(true);
     try {
-      if (existingDoc.file_path) {
-        await supabase.storage.from('documentos').remove([existingDoc.file_path]);
-      }
+      const oldPath = existingDoc.file_path;
       const { error: delErr } = await supabase
         .from('compliance_documents')
         .delete()
         .eq('id', existingDoc.id);
       if (delErr) throw delErr;
+      if (oldPath) {
+        await removeUnreferencedComplianceFiles([oldPath]);
+      }
       await onSaved();
       onClose();
     } catch (err) {

@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { ShieldCheck, Truck, Lock, Mail, User, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, Truck, Lock, Mail, AlertCircle, CheckCircle2, KeyRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 export function AuthScreen() {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -18,37 +17,29 @@ export function AuthScreen() {
     setLoading(true);
 
     try {
+      const cleanEmail = email.trim().toLowerCase();
+
       if (mode === 'login') {
         const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: cleanEmail,
           password,
         });
-        if (signInError) throw signInError;
-      } else {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            data: { full_name: fullName.trim() || 'Administración' },
-          },
-        });
-        if (signUpError) throw signUpError;
-        if (!data.session) {
-          setInfo(
-            'Cuenta creada. Revisá tu casilla de correo para confirmar el acceso o iniciá sesión si la confirmación está desactivada.'
-          );
-          setMode('login');
+        if (signInError) {
+          // Mensaje genérico para evitar enumeración de cuentas
+          setError('Credenciales inválidas o acceso no habilitado.');
         }
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error de autenticación';
-      if (msg.toLowerCase().includes('invalid login')) {
-        setError('Correo o contraseña incorrectos.');
-      } else if (msg.toLowerCase().includes('email not confirmed')) {
-        setError('Falta confirmar el correo electrónico. Revisá tu casilla (o spam).');
       } else {
-        setError(msg);
+        await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: window.location.origin,
+        });
+        // Siempre responder lo mismo para no revelar si el correo existe
+        setInfo(
+          'Si el correo corresponde a una cuenta autorizada, recibirás un enlace para restablecer tu contraseña.'
+        );
+        setMode('login');
       }
+    } catch {
+      setError('No se pudo completar la solicitud. Intentá nuevamente en unos segundos.');
     } finally {
       setLoading(false);
     }
@@ -69,31 +60,15 @@ export function AuthScreen() {
         </div>
 
         <div className="p-6">
-          <div className="flex rounded-xl bg-slate-100 p-1 mb-5">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError(null);
-              }}
-              className={`flex-1 py-2 text-sm font-semibold rounded-lg transition ${
-                mode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
-              }`}
-            >
-              Ingresar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setError(null);
-              }}
-              className={`flex-1 py-2 text-sm font-semibold rounded-lg transition ${
-                mode === 'signup' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
-              }`}
-            >
-              Crear cuenta Admin
-            </button>
+          <div className="mb-5">
+            <h2 className="text-base font-extrabold text-slate-900">
+              {mode === 'login' ? 'Ingreso Autorizado' : 'Recuperar Contraseña'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {mode === 'login'
+                ? 'Acceso restringido por invitación para Dirección y Administración.'
+                : 'Te enviaremos un enlace seguro a tu casilla corporativa.'}
+            </p>
           </div>
 
           {error && (
@@ -111,25 +86,6 @@ export function AuthScreen() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'signup' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Nombre y Apellido
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Ej. Ismael Córdoba"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm"
-                  />
-                </div>
-              </div>
-            )}
-
             <div>
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
                 Correo electrónico
@@ -139,6 +95,7 @@ export function AuthScreen() {
                 <input
                   type="email"
                   required
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="administracion@tuempresa.com"
@@ -147,23 +104,25 @@ export function AuthScreen() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                Contraseña
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm"
-                />
+            {mode === 'login' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                  Contraseña
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Ingresá tu contraseña"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <button
               type="submit"
@@ -174,14 +133,29 @@ export function AuthScreen() {
                 ? 'Procesando...'
                 : mode === 'login'
                   ? 'Entrar al Tablero'
-                  : 'Crear Cuenta de Administración'}
+                  : 'Enviar enlace de recuperación'}
             </button>
           </form>
+
+          <div className="mt-4 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setMode((m) => (m === 'login' ? 'reset' : 'login'));
+                setError(null);
+                setInfo(null);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 transition"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              {mode === 'login' ? '¿Olvidaste tu contraseña?' : 'Volver al ingreso'}
+            </button>
+          </div>
 
           <div className="mt-5 pt-4 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-500">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
-              Acceso exclusivo para Dirección y Administración. Los choferes reciben avisos por WhatsApp sin acceso al sistema.
+              El alta de nuevos usuarios se realiza únicamente por invitación de Dirección. Los choferes no tienen acceso al sistema.
             </span>
           </div>
         </div>

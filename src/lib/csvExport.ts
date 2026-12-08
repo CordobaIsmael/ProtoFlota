@@ -1,8 +1,18 @@
 // UTF-8 BOM + semicolon delimiter for clean direct opening in Spanish/Argentine Excel
-export function downloadExcelCsv(filename: string, headers: string[], rows: Array<Array<string | number | null | undefined>>) {
+// Includes CSV Formula Injection protection (OWASP) for string cells.
+const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/;
+
+export function downloadExcelCsv(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number | null | undefined>>
+) {
   const escapeCell = (val: string | number | null | undefined): string => {
     if (val === null || val === undefined) return '';
-    const str = String(val).replace(/\r?\n/g, ' ').trim();
+    let str = String(val).replace(/\r?\n/g, ' ').trim();
+    if (typeof val !== 'number' && FORMULA_TRIGGER_RE.test(str)) {
+      str = `'${str}`;
+    }
     if (str.includes(';') || str.includes('"') || str.includes(',')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
@@ -19,7 +29,7 @@ export function downloadExcelCsv(filename: string, headers: string[], rows: Arra
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename;
+  a.download = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -43,6 +43,7 @@ export function SettingsGpsTab({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [editingGps, setEditingGps] = useState<Record<string, { url: string; interval: number; notes: string }>>({});
   const [savingGpsId, setSavingGpsId] = useState<string | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
 
   // Add Requirement Modal
   const [showNewReq, setShowNewReq] = useState(false);
@@ -63,17 +64,46 @@ export function SettingsGpsTab({
   async function handleSaveGpsConfig(integ: GpsIntegration) {
     const draft = editingGps[integ.id];
     if (!draft) return;
+    setGpsError(null);
+
+    const trimmedUrl = draft.url.trim();
+    if (trimmedUrl) {
+      let valid = false;
+      try {
+        const parsed = new URL(trimmedUrl);
+        const host = parsed.hostname.toLowerCase();
+        const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(host) || host.includes(':');
+        valid =
+          parsed.protocol === 'https:' &&
+          !isIp &&
+          host !== 'localhost' &&
+          !host.endsWith('.local') &&
+          !host.endsWith('.internal') &&
+          host.includes('.');
+      } catch {
+        valid = false;
+      }
+      if (!valid) {
+        setGpsError('La URL del proveedor GPS debe usar HTTPS y un dominio público válido (ej. https://api.proveedor.com.ar).');
+        return;
+      }
+    }
+
     setSavingGpsId(integ.id);
     try {
-      await supabase
+      const { error } = await supabase
         .from('gps_integrations')
         .update({
-          api_base_url: draft.url.trim() || null,
-          sync_interval_minutes: Number(draft.interval) || 5,
+          api_base_url: trimmedUrl || null,
+          sync_interval_minutes: Math.min(60, Math.max(1, Number(draft.interval) || 5)),
           notes: draft.notes.trim() || null,
-          last_sync_status: draft.url.trim() ? 'URL_CARGADA_LISTO_FASE_2' : 'PENDIENTE_CREDENCIALES',
+          last_sync_status: trimmedUrl ? 'URL_CARGADA_LISTO_FASE_2' : 'PENDIENTE_CREDENCIALES',
         })
         .eq('id', integ.id);
+      if (error) {
+        setGpsError('No se pudo guardar la configuración GPS. Verificá que la URL sea HTTPS válida.');
+        return;
+      }
       await onReload();
     } finally {
       setSavingGpsId(null);
@@ -212,6 +242,11 @@ export function SettingsGpsTab({
           </div>
 
           {/* Provider config cards */}
+          {gpsError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {gpsError}
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {gpsIntegrations.map((integ) => {
               const draft = editingGps[integ.id] ?? {
@@ -274,7 +309,7 @@ export function SettingsGpsTab({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                      Notas técnicas / Ejecutivo de cuenta
+                      Notas técnicas / Ejecutivo de cuenta (no guardar claves ni tokens acá)
                     </label>
                     <textarea
                       rows={2}

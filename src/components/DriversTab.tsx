@@ -33,7 +33,7 @@ import {
   statusBadgeStyle,
   statusLabel,
 } from '../lib/compliance';
-import { getSignedWorkOrderUrl, supabase } from '../lib/supabase';
+import { getSignedWorkOrderUrl, removeUnreferencedComplianceFiles, supabase } from '../lib/supabase';
 import type {
   CompanyName,
   ComplianceDocument,
@@ -252,7 +252,15 @@ export function DriversTab({
 
   async function handleDeleteDriver(driver: Driver) {
     if (!confirm(`¿Eliminar a ${driver.full_name} y toda su documentación?`)) return;
-    await supabase.from('drivers').delete().eq('id', driver.id);
+    const orphanPaths = documents
+      .filter((d) => d.driver_id === driver.id && d.file_path)
+      .map((d) => d.file_path);
+    const { error } = await supabase.from('drivers').delete().eq('id', driver.id);
+    if (error) {
+      alert(`No se pudo eliminar el chofer: ${error.message}`);
+      return;
+    }
+    await removeUnreferencedComplianceFiles(orphanPaths);
     onSelectDriver(null);
     await onReload();
   }

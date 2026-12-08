@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertCircle,
   BarChart3,
+  CheckCircle2,
   ClipboardList,
   FileStack,
+  KeyRound,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -14,6 +17,7 @@ import {
   Radio,
   RefreshCw,
   Search,
+  ShieldAlert,
   Sun,
   Truck,
   Users,
@@ -40,6 +44,7 @@ import type {
   GpsIntegration,
   OtDraftFromIncident,
   OtProvider,
+  Profile,
   Vehicle,
   WhatsAppLog,
   WorkOrder,
@@ -50,6 +55,14 @@ type TabKey = 'dashboard' | 'fleet' | 'drivers' | 'orders' | 'reports' | 'settin
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordOk, setPasswordOk] = useState(false);
 
   const [tab, setTab] = useState<TabKey>('dashboard');
   const [companyFilter, setCompanyFilter] = useState<'ALL' | CompanyName>('ALL');
@@ -112,21 +125,78 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKey);
   }, []);
 
+  const clearAllData = useCallback(() => {
+    setVehicles([]);
+    setDrivers([]);
+    setActiveSets([]);
+    setRequirements([]);
+    setDocuments([]);
+    setWhatsappLogs([]);
+    setGpsIntegrations([]);
+    setWorkOrders([]);
+    setOtProviders([]);
+    setIncidents([]);
+    setSelectedVehicleId(null);
+    setSelectedDriverId(null);
+    setPendingOtDraft(null);
+    setPdfModalSelection(null);
+    setBulkEntityType(null);
+  }, []);
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setAuthReady(true);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryMode(true);
+        setPasswordError(null);
+        setPasswordOk(false);
+      }
+      if (!nextSession) {
+        setProfile(null);
+        setRecoveryMode(false);
+        clearAllData();
+      }
     });
 
     return () => listener.subscription.unsubscribe();
-  }, []);
+  }, [clearAllData]);
+
+  const isAuthorizedAdmin = Boolean(
+    profile && profile.is_active && (profile.role === 'owner' || profile.role === 'admin')
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchProfile() {
+      if (!session) {
+        setProfile(null);
+        setProfileLoading(false);
+        return;
+      }
+      setProfileLoading(true);
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, email, full_name, role, is_active, created_at')
+        .eq('id', session.user.id)
+        .maybeSingle();
+      if (!cancelled) {
+        setProfile((data as Profile | null) ?? null);
+        setProfileLoading(false);
+      }
+    }
+    fetchProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
 
   const loadAllData = useCallback(async () => {
-    if (!session) return;
+    if (!session || !isAuthorizedAdmin) return;
     setLoadingData(true);
     try {
       const [vRes, dRes, sRes, rRes, docRes, waRes, gpsRes, otRes, provRes, incRes] =
@@ -164,24 +234,146 @@ export function App() {
     } finally {
       setLoadingData(false);
     }
-  }, [session]);
+  }, [session, isAuthorizedAdmin]);
 
   useEffect(() => {
-    if (session) {
+    if (session && isAuthorizedAdmin) {
       loadAllData();
     }
-  }, [session, loadAllData]);
+  }, [session, isAuthorizedAdmin, loadAllData]);
 
-  if (!authReady) {
+  async function handleUpdateRecoveredPassword(e: FormEvent) {
+    e.preventDefault();
+    setPasswordError(null);
+    if (newPassword.length < 12) {
+      setPasswordError('La nueva contraseña debe tener al menos 12 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Las contraseñas no coinciden.');
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setPasswordOk(true);
+      setNewPassword('');
+      setConfirmPassword('');
+      setTimeout(() => setRecoveryMode(false), 1200);
+    } catch {
+      setPasswordError('No se pudo actualizar la contraseña. Probá con otra más segura.');
+    } finally {
+      setSavingPassword(false);
+    }
+  }
+
+  if (!authReady || (session && profileLoading)) {
     return (
       <div className="min-h-screen bg-[#0b1110] flex items-center justify-center text-emerald-300 text-sm font-semibold">
-        Cargando ProtoFlota...
+        Verificando acceso a ProtoFlota...
       </div>
     );
   }
 
   if (!session) {
     return <AuthScreen />;
+  }
+
+  if (recoveryMode) {
+    return (
+      <div className="min-h-screen bg-[#16342c] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-[#fffdf9] rounded-3xl shadow-2xl border border-[#e4dac7] p-6 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#16342c] text-[#f5efe4] flex items-center justify-center shrink-0">
+              <KeyRound className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">Definir Nueva Contraseña</h2>
+              <p className="text-xs text-slate-500">Usá al menos 12 caracteres únicos.</p>
+            </div>
+          </div>
+
+          {passwordError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{passwordError}</span>
+            </div>
+          )}
+
+          {passwordOk && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>Contraseña actualizada correctamente. Ingresando...</span>
+            </div>
+          )}
+
+          <form onSubmit={handleUpdateRecoveredPassword} className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                Nueva contraseña (mín. 12 caracteres)
+              </label>
+              <input
+                type="password"
+                required
+                minLength={12}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                Repetir contraseña
+              </label>
+              <input
+                type="password"
+                required
+                minLength={12}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={savingPassword}
+              className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold disabled:opacity-60"
+            >
+              {savingPassword ? 'Guardando...' : 'Guardar nueva contraseña'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthorizedAdmin) {
+    return (
+      <div className="min-h-screen bg-[#16342c] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-[#fffdf9] rounded-3xl shadow-2xl border border-[#e4dac7] p-6 text-center space-y-4">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 mx-auto">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-900">Acceso Pendiente de Autorización</h2>
+            <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+              La cuenta <strong>{session.user.email}</strong> todavía no fue habilitada por Dirección para operar en ProtoFlota.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => supabase.auth.signOut()}
+            className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+          >
+            <LogOut className="w-4 h-4" />
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const filteredVehicles =

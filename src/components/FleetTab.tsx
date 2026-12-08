@@ -26,7 +26,7 @@ import {
   statusBadgeStyle,
   statusLabel,
 } from '../lib/compliance';
-import { getSignedWorkOrderUrl, supabase } from '../lib/supabase';
+import { getSignedWorkOrderUrl, removeUnreferencedComplianceFiles, supabase } from '../lib/supabase';
 import type {
   AssetType,
   CompanyName,
@@ -202,11 +202,15 @@ export function FleetTab({
 
   async function handleDeleteVehicle(v: Vehicle) {
     if (!confirm(`¿Eliminar la unidad ${v.plate}, su documentación y sus enganches asociados?`)) return;
+    const orphanPaths = documents
+      .filter((d) => d.vehicle_id === v.id && d.file_path)
+      .map((d) => d.file_path);
     const { error } = await supabase.from('vehicles').delete().eq('id', v.id);
     if (error) {
       alert(`No se pudo eliminar la unidad: ${error.message}`);
       return;
     }
+    await removeUnreferencedComplianceFiles(orphanPaths);
     onSelectVehicle(null);
     await onReload();
   }

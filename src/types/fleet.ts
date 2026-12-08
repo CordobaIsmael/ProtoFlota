@@ -14,7 +14,8 @@ export interface Profile {
   id: string;
   email: string | null;
   full_name: string;
-  role: 'owner' | 'admin';
+  role: 'owner' | 'admin' | 'pending';
+  is_active: boolean;
   created_at: string;
 }
 
