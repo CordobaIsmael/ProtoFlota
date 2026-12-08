@@ -2,7 +2,9 @@ import { useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  ClipboardList,
   Edit3,
+  ExternalLink,
   FileStack,
   FileText,
   Gauge,
@@ -24,7 +26,7 @@ import {
   statusBadgeStyle,
   statusLabel,
 } from '../lib/compliance';
-import { supabase } from '../lib/supabase';
+import { getSignedWorkOrderUrl, supabase } from '../lib/supabase';
 import type {
   AssetType,
   CompanyName,
@@ -36,6 +38,7 @@ import type {
   OwnershipType,
   Vehicle,
   VehicleStatus,
+  WorkOrder,
 } from '../types/fleet';
 import { DocumentModal } from './DocumentModal';
 
@@ -43,6 +46,7 @@ interface FleetTabProps {
   vehicles: Vehicle[];
   requirements: DocumentRequirement[];
   documents: ComplianceDocument[];
+  workOrders: WorkOrder[];
   userId: string;
   defaultCompany: CompanyName;
   selectedVehicleId: string | null;
@@ -57,6 +61,7 @@ export function FleetTab({
   vehicles,
   requirements,
   documents,
+  workOrders,
   userId,
   defaultCompany,
   selectedVehicleId,
@@ -212,6 +217,9 @@ export function FleetTab({
 
   if (selectedVehicle) {
     const ev = evaluateVehicle(selectedVehicle, requirements, documents);
+    const vehicleOts = workOrders.filter(
+      (ot) => ot.vehicle_id === selectedVehicle.id || ot.semi_id === selectedVehicle.id
+    );
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
@@ -379,6 +387,50 @@ export function FleetTab({
               </span>
             </button>
           ))}
+        </div>
+
+        {/* Coupled Work Orders History for this Vehicle / Semi */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+          <h3 className="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
+            <ClipboardList className="w-4 h-4 text-sky-600" />
+            Órdenes de Trabajo de esta Unidad ({vehicleOts.length})
+          </h3>
+          {vehicleOts.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              Todavía no tiene Órdenes de Trabajo registradas. Podés emitirlas desde la pestaña <strong>Órdenes</strong>.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {vehicleOts.map((ot) => (
+                <div key={ot.id} className="py-2.5 flex items-start justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-extrabold text-slate-900">OT N° {ot.ot_number}</span>
+                      <span className="text-slate-400">{formatDateAr(ot.issue_date)}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                        {ot.category}
+                      </span>
+                    </div>
+                    <p className="font-semibold text-slate-800 mt-0.5">{ot.provider_name}</p>
+                    <p className="text-slate-500 truncate">{ot.tasks}</p>
+                  </div>
+                  {ot.pdf_path && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = await getSignedWorkOrderUrl(ot.pdf_path!);
+                        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold shrink-0 hover:bg-sky-100"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      PDF
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {activeDocEdit && (

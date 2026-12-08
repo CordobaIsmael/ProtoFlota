@@ -3,8 +3,10 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ClipboardList,
   Copy,
   Edit3,
+  ExternalLink,
   FileStack,
   FileText,
   History,
@@ -24,11 +26,12 @@ import {
   companyBadgeStyle,
   companyLabel,
   evaluateDriver,
+  formatDateAr,
   getWhatsAppUrl,
   statusBadgeStyle,
   statusLabel,
 } from '../lib/compliance';
-import { supabase } from '../lib/supabase';
+import { getSignedWorkOrderUrl, supabase } from '../lib/supabase';
 import type {
   CompanyName,
   ComplianceDocument,
@@ -39,6 +42,7 @@ import type {
   OnboardingStatus,
   OperationScope,
   WhatsAppLog,
+  WorkOrder,
 } from '../types/fleet';
 import { DocumentModal } from './DocumentModal';
 
@@ -47,6 +51,7 @@ interface DriversTabProps {
   requirements: DocumentRequirement[];
   documents: ComplianceDocument[];
   whatsappLogs: WhatsAppLog[];
+  workOrders: WorkOrder[];
   userId: string;
   defaultCompany: CompanyName;
   selectedDriverId: string | null;
@@ -62,6 +67,7 @@ export function DriversTab({
   requirements,
   documents,
   whatsappLogs,
+  workOrders,
   userId,
   defaultCompany,
   selectedDriverId,
@@ -431,6 +437,7 @@ export function DriversTab({
     const driverLogs = whatsappLogs
       .filter((l) => l.driver_id === selectedDriver.id)
       .sort((a, b) => b.sent_at.localeCompare(a.sent_at));
+    const driverOts = workOrders.filter((ot) => ot.driver_id === selectedDriver.id);
     const missingClause = ev.items.find((i) => i.status === 'SIN_CLAUSULA');
 
     return (
@@ -643,6 +650,57 @@ export function DriversTab({
               </span>
             </button>
           ))}
+        </div>
+
+        {/* Coupled Work Orders History for this Driver */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+          <h3 className="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
+            <ClipboardList className="w-4 h-4 text-sky-600" />
+            Órdenes de Trabajo de este Chofer ({driverOts.length})
+          </h3>
+          {driverOts.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              Sin Órdenes de Trabajo registradas para este chofer todavía.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {driverOts.map((ot) => (
+                <div key={ot.id} className="py-2.5 flex items-start justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-extrabold text-slate-900">OT N° {ot.ot_number}</span>
+                      <span className="text-slate-400">{formatDateAr(ot.issue_date)}</span>
+                      {ot.vehicle_plate && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold text-[10px]">
+                          {ot.vehicle_plate}
+                        </span>
+                      )}
+                      {ot.semi_plate && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 font-bold text-[10px]">
+                          Semi {ot.semi_plate}
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-semibold text-slate-800 mt-0.5">{ot.provider_name}</p>
+                    <p className="text-slate-500 truncate">{ot.tasks}</p>
+                  </div>
+                  {ot.pdf_path && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = await getSignedWorkOrderUrl(ot.pdf_path!);
+                        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold shrink-0 hover:bg-sky-100"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      PDF
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* WhatsApp Audit Log */}

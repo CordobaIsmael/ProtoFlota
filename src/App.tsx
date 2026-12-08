@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
+  ClipboardList,
   FileStack,
   Layers,
   LayoutDashboard,
@@ -17,6 +18,7 @@ import { DriversTab } from './components/DriversTab';
 import { FleetTab } from './components/FleetTab';
 import { PdfBundleModal, type PdfBundleInitialSelection } from './components/PdfBundleModal';
 import { SettingsGpsTab } from './components/SettingsGpsTab';
+import { WorkOrdersTab } from './components/WorkOrdersTab';
 import { supabase } from './lib/supabase';
 import type {
   ActiveSet,
@@ -26,11 +28,13 @@ import type {
   Driver,
   EntityType,
   GpsIntegration,
+  OtProvider,
   Vehicle,
   WhatsAppLog,
+  WorkOrder,
 } from './types/fleet';
 
-type TabKey = 'dashboard' | 'fleet' | 'drivers' | 'settings';
+type TabKey = 'dashboard' | 'fleet' | 'drivers' | 'orders' | 'settings';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -50,6 +54,8 @@ export function App() {
   const [documents, setDocuments] = useState<ComplianceDocument[]>([]);
   const [whatsappLogs, setWhatsappLogs] = useState<WhatsAppLog[]>([]);
   const [gpsIntegrations, setGpsIntegrations] = useState<GpsIntegration[]>([]);
+  const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [otProviders, setOtProviders] = useState<OtProvider[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [pdfModalSelection, setPdfModalSelection] = useState<PdfBundleInitialSelection | null>(null);
   const [bulkEntityType, setBulkEntityType] = useState<EntityType | null>(null);
@@ -71,7 +77,7 @@ export function App() {
     if (!session) return;
     setLoadingData(true);
     try {
-      const [vRes, dRes, sRes, rRes, docRes, waRes, gpsRes] = await Promise.all([
+      const [vRes, dRes, sRes, rRes, docRes, waRes, gpsRes, otRes, provRes] = await Promise.all([
         supabase.from('vehicles').select('*').order('plate', { ascending: true }),
         supabase.from('drivers').select('*').order('full_name', { ascending: true }),
         supabase.from('active_sets').select('*').order('created_at', { ascending: false }),
@@ -79,6 +85,8 @@ export function App() {
         supabase.from('compliance_documents').select('*'),
         supabase.from('whatsapp_logs').select('*').order('sent_at', { ascending: false }).limit(100),
         supabase.from('gps_integrations').select('*').order('provider', { ascending: true }),
+        supabase.from('work_orders').select('*').order('issue_date', { ascending: false }).order('ot_number', { ascending: false }),
+        supabase.from('ot_providers').select('*').order('name', { ascending: true }),
       ]);
 
       if (vRes.data) setVehicles(vRes.data as Vehicle[]);
@@ -88,6 +96,8 @@ export function App() {
       if (docRes.data) setDocuments(docRes.data as ComplianceDocument[]);
       if (waRes.data) setWhatsappLogs(waRes.data as WhatsAppLog[]);
       if (gpsRes.data) setGpsIntegrations(gpsRes.data as GpsIntegration[]);
+      if (otRes.data) setWorkOrders(otRes.data as WorkOrder[]);
+      if (provRes.data) setOtProviders(provRes.data as OtProvider[]);
     } finally {
       setLoadingData(false);
     }
@@ -111,11 +121,12 @@ export function App() {
     return <AuthScreen />;
   }
 
-  const navItems: { key: TabKey; label: string; icon: typeof LayoutDashboard }[] = [
-    { key: 'dashboard', label: 'Tablero', icon: LayoutDashboard },
-    { key: 'fleet', label: 'Flota', icon: Truck },
-    { key: 'drivers', label: 'Choferes', icon: Users },
-    { key: 'settings', label: 'GPS y Reglas', icon: Radio },
+  const navItems: { key: TabKey; label: string; mobileLabel: string; icon: typeof LayoutDashboard }[] = [
+    { key: 'dashboard', label: 'Tablero', mobileLabel: 'Tablero', icon: LayoutDashboard },
+    { key: 'fleet', label: 'Flota', mobileLabel: 'Flota', icon: Truck },
+    { key: 'drivers', label: 'Choferes', mobileLabel: 'Choferes', icon: Users },
+    { key: 'orders', label: 'Órdenes (OT)', mobileLabel: 'Órdenes', icon: ClipboardList },
+    { key: 'settings', label: 'GPS y Reglas', mobileLabel: 'GPS', icon: Radio },
   ];
 
   function handleNavClick(next: TabKey) {
@@ -138,6 +149,10 @@ export function App() {
           const drv = drivers.find((d) => d.id === s.driver_id);
           return trc?.company === companyFilter || drv?.company === companyFilter;
         });
+  const filteredOrders =
+    companyFilter === 'ALL'
+      ? workOrders
+      : workOrders.filter((w) => w.company === companyFilter);
 
   const companyCounts = {
     ALL: vehicles.filter((v) => v.status !== 'BAJA').length,
@@ -358,6 +373,7 @@ export function App() {
               vehicles={filteredVehicles}
               requirements={requirements}
               documents={documents}
+              workOrders={workOrders}
               userId={session.user.id}
               defaultCompany={companyFilter === 'ALL' ? 'INTERPROVINCIAL' : companyFilter}
               selectedVehicleId={selectedVehicleId}
@@ -376,6 +392,7 @@ export function App() {
               requirements={requirements}
               documents={documents}
               whatsappLogs={whatsappLogs}
+              workOrders={workOrders}
               userId={session.user.id}
               defaultCompany={companyFilter === 'ALL' ? 'INTERPROVINCIAL' : companyFilter}
               selectedDriverId={selectedDriverId}
@@ -383,6 +400,26 @@ export function App() {
               onSelectDriver={setSelectedDriverId}
               onOpenPdfBundle={(sel) => setPdfModalSelection(sel)}
               onOpenBulkUpload={() => setBulkEntityType('DRIVER')}
+              onReload={loadAllData}
+            />
+          )}
+
+          {tab === 'orders' && (
+            <WorkOrdersTab
+              workOrders={filteredOrders}
+              providers={otProviders}
+              vehicles={filteredVehicles}
+              drivers={filteredDrivers}
+              activeSets={activeSets}
+              allVehicles={vehicles}
+              allDrivers={drivers}
+              defaultCompany={companyFilter === 'ALL' ? 'INTERPROVINCIAL' : companyFilter}
+              userId={session.user.id}
+              userLabel={
+                (session.user.user_metadata?.full_name as string | undefined) ||
+                session.user.email?.split('@')[0] ||
+                'Administración'
+              }
               onReload={loadAllData}
             />
           )}
@@ -400,7 +437,7 @@ export function App() {
 
       {/* Mobile Bottom Navigation */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 safe-bottom shadow-lg">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;
@@ -409,12 +446,12 @@ export function App() {
                 key={item.key}
                 type="button"
                 onClick={() => handleNavClick(item.key)}
-                className={`py-2.5 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition ${
+                className={`py-2.5 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition ${
                   active ? 'text-sky-600' : 'text-slate-500'
                 }`}
               >
                 <Icon className="w-5 h-5" />
-                <span>{item.label}</span>
+                <span>{item.mobileLabel}</span>
               </button>
             );
           })}

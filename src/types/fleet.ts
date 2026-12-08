@@ -156,3 +156,59 @@ export interface EntityEvaluation {
   warningCount: number;
   progressPercent: number;
 }
+
+export type OtCategory =
+  | 'COMBUSTIBLE'
+  | 'GOMERIA'
+  | 'TALLER'
+  | 'REPUESTOS'
+  | 'CONCESIONARIO'
+  | 'LONERIA'
+  | 'LAVADERO'
+  | 'OTRO';
+
+export type OtStatus = 'EMITIDA' | 'EN_CURSO' | 'FACTURADA' | 'ANULADA';
+
+export interface OtProvider {
+  id: string;
+  name: string;
+  category: OtCategory;
+  phone: string | null;
+  address: string | null;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface WorkOrder {
+  id: string;
+  company: CompanyName;
+  ot_number: number;
+  issue_date: string;
+  category: OtCategory;
+  provider_id: string | null;
+  provider_name: string;
+  driver_id: string | null;
+  driver_name: string | null;
+  vehicle_id: string | null;
+  vehicle_plate: string | null;
+  semi_id: string | null;
+  semi_plate: string | null;
+  tasks: string;
+  fuel_liters: number | null;
+  estimated_amount: number | null;
+  final_amount: number | null;
+  invoice_number: string | null;
+  authorized_by: string;
+  conditions_text: string | null;
+  status: OtStatus;
+  pdf_path: string | null;
+  pdf_name: string | null;
+  invoice_file_path: string | null;
+  invoice_file_name: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+

@@ -25,3 +25,14 @@ export async function getSignedDocumentUrl(filePath: string): Promise<string | n
   }
   return data.signedUrl;
 }
+
+export async function getSignedWorkOrderUrl(filePath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage
+    .from('ordenes-trabajo')
+    .createSignedUrl(filePath, 60 * 15);
+  if (error || !data) {
+    console.error('Error generando URL firmada de OT:', error);
+    return null;
+  }
+  return data.signedUrl;
+}
