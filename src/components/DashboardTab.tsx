@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -225,12 +226,17 @@ export function DashboardTab({
 
   return (
     <div className="space-y-6">
-      {/* KPI Cards */}
+      {/* KPI Cards (staggered spring entrance + tactile lift) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <button
+        <motion.button
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, delay: 0.02 }}
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.98 }}
           type="button"
           onClick={() => onJumpTab('fleet', 'NO_APTO')}
-          className="text-left bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-rose-300 transition"
+          className="text-left bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs hover:border-rose-300 transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase">Vencidos / Faltan</span>
@@ -238,12 +244,17 @@ export function DashboardTab({
           </div>
           <p className="text-3xl font-extrabold text-rose-600 mt-1">{blockingCount}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">Ítems bloqueantes hoy</p>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, delay: 0.06 }}
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.98 }}
           type="button"
           onClick={() => onJumpTab('fleet', 'POR_VENCER')}
-          className="text-left bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-amber-300 transition"
+          className="text-left bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs hover:border-amber-300 transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase">Por Vencer</span>
@@ -251,12 +262,17 @@ export function DashboardTab({
           </div>
           <p className="text-3xl font-extrabold text-amber-600 mt-1">{warningCount}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">Alertas anticipadas</p>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, delay: 0.1 }}
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.98 }}
           type="button"
           onClick={() => onJumpTab('drivers', 'EN_ALTA')}
-          className="text-left bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-sky-300 transition"
+          className="text-left bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs hover:border-sky-300 transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase">Choferes En Alta</span>
@@ -264,12 +280,17 @@ export function DashboardTab({
           </div>
           <p className="text-3xl font-extrabold text-sky-600 mt-1">{onboardingCount}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">Pendientes de habilitar</p>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, delay: 0.14 }}
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.98 }}
           type="button"
           onClick={() => onJumpTab('fleet', 'APTO')}
-          className="text-left bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-emerald-300 transition"
+          className="text-left bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs hover:border-emerald-300 transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase">Unidades Aptas</span>
@@ -280,7 +301,7 @@ export function DashboardTab({
             <span className="text-base font-semibold text-slate-400">/{activeVehicles.length}</span>
           </p>
           <p className="text-[11px] text-slate-500 mt-0.5">100% papeles al día</p>
-        </button>
+        </motion.button>
       </div>
 
       {/* Active Sets (Conjuntos: Tractor + Semi + Chofer) */}

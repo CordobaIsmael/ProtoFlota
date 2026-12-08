@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   BarChart3,
@@ -123,6 +124,8 @@ export function ReportsIncidentsTab({
   const [subTab, setSubTab] = useState<'incidents' | 'analytics'>('incidents');
   const [statusFilter, setStatusFilter] = useState<'ALL' | IncidentStatus | 'CRITICO'>('ALL');
   const [search, setSearch] = useState('');
+  const [hoveredIncMonth, setHoveredIncMonth] = useState<string | null>(null);
+  const [hoveredSpendMonth, setHoveredSpendMonth] = useState<string | null>(null);
 
   // Signed thumbnail URLs for incident photos
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
@@ -611,28 +614,38 @@ export function ReportsIncidentsTab({
 
   return (
     <div className="space-y-4">
-      {/* Sub-tabs */}
-      <div className="flex rounded-2xl bg-white border border-slate-200 p-1">
-        <button
-          type="button"
-          onClick={() => setSubTab('incidents')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            subTab === 'incidents' ? 'bg-slate-900 text-white' : 'text-slate-600'
-          }`}
-        >
-          <Zap className="w-4 h-4" />
-          Incidentes de Flota ({openIncidentsCount} abiertos)
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('analytics')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            subTab === 'analytics' ? 'bg-slate-900 text-white' : 'text-slate-600'
-          }`}
-        >
-          <BarChart3 className="w-4 h-4" />
-          Reportes y Gastos ($)
-        </button>
+      {/* Animated Sliding Sub-tabs (Dosely style) */}
+      <div className="flex rounded-full bg-white border border-slate-200 p-1">
+        {(
+          [
+            ['incidents', `Incidentes de Flota (${openIncidentsCount} abiertos)`, Zap],
+            ['analytics', 'Reportes y Gastos ($)', BarChart3],
+          ] as const
+        ).map(([val, lbl, Icon]) => {
+          const active = subTab === val;
+          return (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setSubTab(val)}
+              className={`relative flex-1 py-2.5 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                active ? 'text-white' : 'text-slate-600'
+              }`}
+            >
+              {active && (
+                <motion.div
+                  layoutId="reports-subtab-pill"
+                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                  className="absolute inset-0 rounded-full bg-[#0f3d3a]"
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <Icon className="w-4 h-4" />
+                {lbl}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {subTab === 'incidents' ? (
@@ -694,16 +707,28 @@ export function ReportsIncidentsTab({
               </span>
             </div>
 
-            <div className="h-44 flex items-end gap-1.5 sm:gap-2.5 pt-6 border-b border-slate-200 pb-1">
-              {incidentsByMonth.rows.map((row) => {
+            <div className="h-48 flex items-end gap-1.5 sm:gap-2.5 pt-10 border-b border-slate-200 pb-1">
+              {incidentsByMonth.rows.map((row, idx) => {
                 const heightPct =
-                  row.count === 0 ? 4 : Math.max(12, Math.round((row.count / incidentsByMonth.maxCount) * 100));
+                  row.count === 0 ? 5 : Math.max(14, Math.round((row.count / incidentsByMonth.maxCount) * 100));
+                const isHovered = hoveredIncMonth === row.key;
                 return (
                   <div
                     key={row.key}
-                    className="flex-1 h-full flex flex-col items-center justify-end gap-1 group min-w-0"
-                    title={`${row.label}: ${row.count} incidente(s)`}
+                    onMouseEnter={() => setHoveredIncMonth(row.key)}
+                    onMouseLeave={() => setHoveredIncMonth(null)}
+                    onClick={() => setHoveredIncMonth((prev) => (prev === row.key ? null : row.key))}
+                    className="relative flex-1 h-full flex flex-col items-center justify-end gap-1 group min-w-0 cursor-pointer"
                   >
+                    {isHovered && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 4, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        className="absolute -top-9 z-20 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0f3d3a] text-white text-[10px] font-extrabold shadow-lg pointer-events-none"
+                      >
+                        {row.label} · {row.count} inc.
+                      </motion.div>
+                    )}
                     <span
                       className={`text-[10px] font-extrabold ${
                         row.count > 0 ? 'text-slate-700' : 'text-transparent'
@@ -711,14 +736,25 @@ export function ReportsIncidentsTab({
                     >
                       {row.count}
                     </span>
-                    <div
-                      className={`w-full rounded-t-md transition-all ${
-                        row.count > 0
-                          ? 'bg-amber-400 group-hover:bg-amber-500'
-                          : 'bg-slate-100'
-                      }`}
-                      style={{ height: `${heightPct}%` }}
-                    />
+                    <div className="w-full h-full flex items-end rounded-t-lg bg-slate-100/70 overflow-hidden">
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: `${heightPct}%` }}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 260,
+                          damping: 26,
+                          delay: idx * 0.025,
+                        }}
+                        className={`w-full rounded-t-lg transition-colors ${
+                          row.count > 0
+                            ? isHovered
+                              ? 'bg-amber-500'
+                              : 'bg-amber-400'
+                            : 'bg-slate-200/70'
+                        }`}
+                      />
+                    </div>
                   </div>
                 );
               })}
@@ -1029,20 +1065,32 @@ export function ReportsIncidentsTab({
               </div>
             </div>
 
-            <div className="h-44 flex items-end gap-1.5 sm:gap-2.5 pt-6 border-b border-slate-200 pb-1">
-              {analytics.monthlyRows.map((row) => {
+            <div className="h-48 flex items-end gap-1.5 sm:gap-2.5 pt-10 border-b border-slate-200 pb-1">
+              {analytics.monthlyRows.map((row, idx) => {
                 const totalPct =
                   row.total === 0
-                    ? 4
-                    : Math.max(12, Math.round((row.total / analytics.maxMonthSpent) * 100));
+                    ? 5
+                    : Math.max(14, Math.round((row.total / analytics.maxMonthSpent) * 100));
                 const fuelShare = row.total > 0 ? Math.round((row.fuel / row.total) * 100) : 0;
                 const maintShare = 100 - fuelShare;
+                const isHovered = hoveredSpendMonth === row.key;
                 return (
                   <div
                     key={row.key}
-                    className="flex-1 h-full flex flex-col items-center justify-end gap-1 min-w-0"
-                    title={`${row.label} — Gasoil: $${row.fuel.toLocaleString('es-AR')} | Taller/Compras: $${row.maint.toLocaleString('es-AR')}`}
+                    onMouseEnter={() => setHoveredSpendMonth(row.key)}
+                    onMouseLeave={() => setHoveredSpendMonth(null)}
+                    onClick={() => setHoveredSpendMonth((prev) => (prev === row.key ? null : row.key))}
+                    className="relative flex-1 h-full flex flex-col items-center justify-end gap-1 min-w-0 cursor-pointer"
                   >
+                    {isHovered && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 4, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        className="absolute -top-9 z-20 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0f3d3a] text-white text-[10px] font-extrabold shadow-lg pointer-events-none"
+                      >
+                        {row.label} · ${row.total.toLocaleString('es-AR')}
+                      </motion.div>
+                    )}
                     <span
                       className={`text-[9px] font-extrabold truncate max-w-full ${
                         row.total > 0 ? 'text-slate-700' : 'text-transparent'
@@ -1050,20 +1098,29 @@ export function ReportsIncidentsTab({
                     >
                       {row.total > 0 ? formatMoneyShort(row.total) : '0'}
                     </span>
-                    <div
-                      className="w-full rounded-t-md overflow-hidden flex flex-col justify-end bg-slate-100"
-                      style={{ height: `${totalPct}%` }}
-                    >
-                      {row.total > 0 && (
-                        <>
-                          {maintShare > 0 && (
-                            <div className="w-full bg-sky-500" style={{ height: `${maintShare}%` }} />
-                          )}
-                          {fuelShare > 0 && (
-                            <div className="w-full bg-amber-400" style={{ height: `${fuelShare}%` }} />
-                          )}
-                        </>
-                      )}
+                    <div className="w-full h-full flex items-end rounded-t-lg bg-slate-100/70 overflow-hidden">
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: `${totalPct}%` }}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 260,
+                          damping: 26,
+                          delay: idx * 0.025,
+                        }}
+                        className="w-full rounded-t-lg overflow-hidden flex flex-col justify-end bg-slate-200/70"
+                      >
+                        {row.total > 0 && (
+                          <>
+                            {maintShare > 0 && (
+                              <div className="w-full bg-sky-500" style={{ height: `${maintShare}%` }} />
+                            )}
+                            {fuelShare > 0 && (
+                              <div className="w-full bg-amber-400" style={{ height: `${fuelShare}%` }} />
+                            )}
+                          </>
+                        )}
+                      </motion.div>
                     </div>
                   </div>
                 );

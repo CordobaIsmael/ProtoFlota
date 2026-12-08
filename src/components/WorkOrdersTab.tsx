@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
 import {
   AlertCircle,
   Building2,
@@ -673,28 +674,38 @@ export function WorkOrdersTab({
 
   return (
     <div className="space-y-4">
-      {/* Sub-tabs */}
-      <div className="flex rounded-2xl bg-white border border-slate-200 p-1">
-        <button
-          type="button"
-          onClick={() => setSubTab('orders')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            subTab === 'orders' ? 'bg-slate-900 text-white' : 'text-slate-600'
-          }`}
-        >
-          <ClipboardList className="w-4 h-4" />
-          Órdenes de Trabajo ({workOrders.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('providers')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            subTab === 'providers' ? 'bg-slate-900 text-white' : 'text-slate-600'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          Proveedores ({activeProviders.length})
-        </button>
+      {/* Animated Sliding Sub-tabs (Dosely style) */}
+      <div className="flex rounded-full bg-white border border-slate-200 p-1">
+        {(
+          [
+            ['orders', `Órdenes de Trabajo (${workOrders.length})`, ClipboardList],
+            ['providers', `Proveedores (${activeProviders.length})`, Building2],
+          ] as const
+        ).map(([val, lbl, Icon]) => {
+          const active = subTab === val;
+          return (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setSubTab(val)}
+              className={`relative flex-1 py-2.5 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                active ? 'text-white' : 'text-slate-600'
+              }`}
+            >
+              {active && (
+                <motion.div
+                  layoutId="orders-subtab-pill"
+                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                  className="absolute inset-0 rounded-full bg-[#0f3d3a]"
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <Icon className="w-4 h-4" />
+                {lbl}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {subTab === 'orders' ? (
