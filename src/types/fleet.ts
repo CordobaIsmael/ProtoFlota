@@ -167,6 +167,7 @@ export type OtCategory =
   | 'LAVADERO'
   | 'OTRO';
 
+export type OtType = 'GENERAL' | 'GASOIL';
 export type OtStatus = 'EMITIDA' | 'EN_CURSO' | 'FACTURADA' | 'ANULADA';
 
 export interface OtProvider {
@@ -183,6 +184,7 @@ export interface OtProvider {
 export interface WorkOrder {
   id: string;
   company: CompanyName;
+  ot_type: OtType;
   ot_number: number;
   issue_date: string;
   category: OtCategory;

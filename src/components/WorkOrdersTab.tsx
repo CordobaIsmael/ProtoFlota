@@ -29,6 +29,7 @@ import type {
   OtCategory,
   OtProvider,
   OtStatus,
+  OtType,
   Vehicle,
   WorkOrder,
 } from '../types/fleet';
@@ -88,6 +89,7 @@ export function WorkOrdersTab({
 
   // New OT modal state
   const [showNewOt, setShowNewOt] = useState(false);
+  const [otType, setOtType] = useState<OtType>('GENERAL');
   const [otCompany, setOtCompany] = useState<CompanyName>(defaultCompany);
   const [otNumber, setOtNumber] = useState<string>('');
   const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -138,6 +140,20 @@ export function WorkOrdersTab({
     () => providers.filter((p) => p.is_active).sort((a, b) => a.name.localeCompare(b.name)),
     [providers]
   );
+  const modalProviders = useMemo(
+    () =>
+      activeProviders.filter((p) =>
+        otType === 'GASOIL' ? p.category === 'COMBUSTIBLE' : p.category !== 'COMBUSTIBLE'
+      ),
+    [activeProviders, otType]
+  );
+  const modalCategories = useMemo(
+    () =>
+      otType === 'GASOIL'
+        ? CATEGORIES.filter((c) => c.value === 'COMBUSTIBLE')
+        : CATEGORIES.filter((c) => c.value !== 'COMBUSTIBLE'),
+    [otType]
+  );
   const activeTractorsAndChasis = useMemo(
     () =>
       allVehicles
@@ -161,25 +177,30 @@ export function WorkOrdersTab({
   );
   const currentSets = useMemo(() => activeSets.filter((s) => !s.ended_at), [activeSets]);
 
-  async function fetchNextNumber(comp: CompanyName) {
-    const { data } = await supabase.rpc('next_ot_number', { p_company: comp });
+  async function fetchNextNumber(comp: CompanyName, type: OtType) {
+    const { data } = await supabase.rpc('next_ot_number', {
+      p_company: comp,
+      p_ot_type: type,
+    });
     if (typeof data === 'number') {
       setOtNumber(String(data));
     } else {
-      const base = comp === 'OTAPEYA' ? 143 : 808;
+      const base = type === 'GASOIL' ? 120 : comp === 'OTAPEYA' ? 143 : 808;
       const maxLocal = workOrders
-        .filter((w) => w.company === comp)
+        .filter((w) => w.company === comp && w.ot_type === type)
         .reduce((m, w) => Math.max(m, w.ot_number), base);
       setOtNumber(String(maxLocal + 1));
     }
   }
 
-  async function openNewOtModal(presetCategory?: OtCategory) {
+  async function openNewOtModal(type: OtType) {
     setOtError(null);
     setCreatedBanner(null);
+    setOtType(type);
     setOtCompany(defaultCompany);
     setIssueDate(new Date().toISOString().slice(0, 10));
-    setCategory(presetCategory ?? 'TALLER');
+    setCategory(type === 'GASOIL' ? 'COMBUSTIBLE' : 'TALLER');
+    setQuickProvCat(type === 'GASOIL' ? 'COMBUSTIBLE' : 'TALLER');
     setProviderId('');
     setCustomProviderName('');
     setDriverId('');
@@ -188,17 +209,17 @@ export function WorkOrdersTab({
     setCustomVehiclePlate('');
     setSemiId('');
     setFuelLiters('');
-    setTasks(presetCategory === 'COMBUSTIBLE' ? 'Carga de gasoil autorizada.' : '');
+    setTasks(type === 'GASOIL' ? 'Cargar gasoil' : '');
     setAuthorizedBy(userLabel);
     setConditionsText(DEFAULT_OT_CONDITIONS);
     setShowQuickProvider(false);
     setShowNewOt(true);
-    await fetchNextNumber(defaultCompany);
+    await fetchNextNumber(defaultCompany, type);
   }
 
   async function handleCompanySwitch(next: CompanyName) {
     setOtCompany(next);
-    await fetchNextNumber(next);
+    await fetchNextNumber(next, otType);
   }
 
   function handleSelectProvider(id: string) {
@@ -306,9 +327,10 @@ export function WorkOrdersTab({
       // 1. Generate Official PDF matching Interprovincial / Otapeya letterhead
       const pdfResult = await generateWorkOrderPdf({
         company: otCompany,
+        otType,
         otNumber: parsedNum,
         issueDate,
-        category,
+        category: otType === 'GASOIL' ? 'COMBUSTIBLE' : category,
         providerName: finalProviderName,
         driverName: finalDriverName,
         vehiclePlate: finalVehiclePlate,
@@ -324,7 +346,8 @@ export function WorkOrdersTab({
 
       // 2. Upload PDF automatically into organized Cloud Folder in Supabase Storage
       const yearFolder = issueDate.slice(0, 4) || String(new Date().getFullYear());
-      const cloudPath = `${otCompany}/${yearFolder}/${pdfResult.filename}`;
+      const subFolder = otType === 'GASOIL' ? 'GASOIL' : 'TALLER_COMPRAS';
+      const cloudPath = `${otCompany}/${yearFolder}/${subFolder}/${pdfResult.filename}`;
       const { error: uploadErr } = await supabase.storage
         .from('ordenes-trabajo')
         .upload(cloudPath, pdfResult.blob, {
@@ -338,9 +361,10 @@ export function WorkOrdersTab({
         .from('work_orders')
         .insert({
           company: otCompany,
+          ot_type: otType,
           ot_number: parsedNum,
           issue_date: issueDate,
-          category,
+          category: otType === 'GASOIL' ? 'COMBUSTIBLE' : category,
           provider_id: selectedProv?.id ?? null,
           provider_name: finalProviderName,
           driver_id: selectedDriver?.id ?? null,
@@ -374,8 +398,10 @@ export function WorkOrdersTab({
       await onReload();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al emitir la OT';
-      if (msg.includes('uq_work_orders_company_number')) {
-        setOtError(`Ya existe la OT N° ${otNumber} para ${companyLabel(otCompany)}. Cambiá el número.`);
+      if (msg.includes('uq_work_orders_company')) {
+        setOtError(
+          `Ya existe la ${otType === 'GASOIL' ? 'OT Gasoil' : 'OT'} N° ${otNumber} para ${companyLabel(otCompany)}. Cambiá el número.`
+        );
       } else {
         setOtError(msg);
       }
@@ -645,7 +671,7 @@ export function WorkOrdersTab({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => openNewOtModal('COMBUSTIBLE')}
+                onClick={() => openNewOtModal('GASOIL')}
                 className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold"
               >
                 <Fuel className="w-4 h-4" />
@@ -653,7 +679,7 @@ export function WorkOrdersTab({
               </button>
               <button
                 type="button"
-                onClick={() => openNewOtModal('TALLER')}
+                onClick={() => openNewOtModal('GENERAL')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
               >
                 <Plus className="w-4 h-4" />
@@ -739,8 +765,12 @@ export function WorkOrdersTab({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-extrabold text-base text-slate-900">
-                          OT N° {ot.ot_number}
+                        <span
+                          className={`font-extrabold text-base ${
+                            ot.ot_type === 'GASOIL' ? 'text-amber-700' : 'text-slate-900'
+                          }`}
+                        >
+                          {ot.ot_type === 'GASOIL' ? `OT Gasoil N° ${ot.ot_number}` : `OT N° ${ot.ot_number}`}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${companyBadgeStyle(ot.company)}`}
@@ -928,17 +958,40 @@ export function WorkOrdersTab({
       {showNewOt && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="bg-slate-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
+            <div
+              className={`px-5 py-4 flex items-center justify-between shrink-0 ${
+                otType === 'GASOIL' ? 'bg-amber-500 text-slate-950' : 'bg-slate-950 text-white'
+              }`}
+            >
               <div>
-                <h3 className="font-extrabold text-base">Emitir Nueva Orden de Trabajo</h3>
-                <p className="text-xs text-slate-300">
-                  Genera el PDF oficial y lo archiva automáticamente en tu carpeta de la nube.
+                <h3 className="font-extrabold text-base flex items-center gap-2">
+                  {otType === 'GASOIL' ? (
+                    <>
+                      <Fuel className="w-5 h-5" />
+                      Emitir Orden de Gasoil
+                    </>
+                  ) : (
+                    'Emitir Nueva Orden de Trabajo'
+                  )}
+                </h3>
+                <p
+                  className={`text-xs ${
+                    otType === 'GASOIL' ? 'text-slate-900/80' : 'text-slate-300'
+                  }`}
+                >
+                  {otType === 'GASOIL'
+                    ? 'Numeración propia de Gasoil (serie 121+) y solo proveedores de combustible.'
+                    : 'Genera el PDF oficial y lo archiva automáticamente en tu carpeta de la nube.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNewOt(false)}
-                className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-300"
+                className={`p-1.5 rounded-xl ${
+                  otType === 'GASOIL'
+                    ? 'hover:bg-amber-600/30 text-slate-900'
+                    : 'hover:bg-slate-800 text-slate-300'
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1008,10 +1061,11 @@ export function WorkOrdersTab({
                   </label>
                   <select
                     value={category}
+                    disabled={otType === 'GASOIL'}
                     onChange={(e) => setCategory(e.target.value as OtCategory)}
-                    className="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+                    className="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white disabled:bg-amber-50 disabled:text-amber-950"
                   >
-                    {CATEGORIES.map((c) => (
+                    {modalCategories.map((c) => (
                       <option key={c.value} value={c.value}>
                         {c.label}
                       </option>
@@ -1106,7 +1160,9 @@ export function WorkOrdersTab({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-bold text-slate-500 uppercase">
-                    Asignado a (Proveedor) *
+                    {otType === 'GASOIL'
+                      ? 'Estación / Proveedor de Gasoil *'
+                      : 'Asignado a (Proveedor) *'}
                   </label>
                   <button
                     type="button"
@@ -1124,15 +1180,20 @@ export function WorkOrdersTab({
                         type="text"
                         value={quickProvName}
                         onChange={(e) => setQuickProvName(e.target.value)}
-                        placeholder="Nombre del proveedor nuevo..."
+                        placeholder={
+                          otType === 'GASOIL'
+                            ? 'Ej. Shell / Puma / YPF...'
+                            : 'Nombre del proveedor nuevo...'
+                        }
                         className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
                       />
                       <select
                         value={quickProvCat}
+                        disabled={otType === 'GASOIL'}
                         onChange={(e) => setQuickProvCat(e.target.value as OtCategory)}
-                        className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                        className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white disabled:bg-amber-50"
                       >
-                        {CATEGORIES.map((c) => (
+                        {modalCategories.map((c) => (
                           <option key={c.value} value={c.value}>
                             {c.value}
                           </option>
@@ -1154,10 +1215,14 @@ export function WorkOrdersTab({
                       onChange={(e) => handleSelectProvider(e.target.value)}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
                     >
-                      <option value="">— Elegir proveedor habitual —</option>
-                      {activeProviders.map((p) => (
+                      <option value="">
+                        {otType === 'GASOIL'
+                          ? '— Elegir estación (Petroeste, Cucchiara, Axion, YPF Ruta) —'
+                          : '— Elegir proveedor habitual —'}
+                      </option>
+                      {modalProviders.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name} ({p.category})
+                          {p.name} {otType === 'GASOIL' ? '' : `(${p.category})`}
                         </option>
                       ))}
                     </select>

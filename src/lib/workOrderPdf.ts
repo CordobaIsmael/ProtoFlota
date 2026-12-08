@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { formatDateAr } from './compliance';
-import type { CompanyName, OtCategory } from '../types/fleet';
+import type { CompanyName, OtCategory, OtType } from '../types/fleet';
 
 export const DEFAULT_OT_CONDITIONS = `Sin excepción, requerimos que al momento de devolver la flota:
 - Se entregue informe correspondiente al trabajo realizado.
@@ -9,6 +9,7 @@ export const DEFAULT_OT_CONDITIONS = `Sin excepción, requerimos que al momento 
 
 export interface WorkOrderPdfInput {
   company: CompanyName;
+  otType: OtType;
   otNumber: number;
   issueDate: string; // YYYY-MM-DD
   category: OtCategory;
@@ -180,8 +181,9 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
 
   // === 2. OT NUMBER & TITLE ===
   let y = headerBottomY - 36;
+  const isGasoil = input.otType === 'GASOIL';
 
-  page.drawText('ORDEN DE TRABAJO', {
+  page.drawText(isGasoil ? 'ORDEN DE GASOIL' : 'ORDEN DE TRABAJO', {
     x: margin,
     y,
     size: 19,
@@ -423,7 +425,8 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
 
   const plateTag = (input.vehiclePlate || 'SIN_PATENTE').replace(/[^a-zA-Z0-9]/g, '');
   const companyTag = isOtapeya ? 'Otapeya' : 'Interprovincial';
-  const filename = `OT_${input.otNumber}_${companyTag}_${plateTag}.pdf`;
+  const typePrefix = isGasoil ? 'OT_GASOIL' : 'OT';
+  const filename = `${typePrefix}_${input.otNumber}_${companyTag}_${plateTag}.pdf`;
 
   return { blob, bytes, filename };
 }
