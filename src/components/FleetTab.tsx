@@ -187,10 +187,10 @@ export function FleetTab({
   }
 
   async function handleDeleteVehicle(v: Vehicle) {
-    if (!confirm(`¿Eliminar la unidad ${v.plate} y toda su documentación?`)) return;
+    if (!confirm(`¿Eliminar la unidad ${v.plate}, su documentación y sus enganches asociados?`)) return;
     const { error } = await supabase.from('vehicles').delete().eq('id', v.id);
     if (error) {
-      alert('No se puede eliminar si está en un conjunto activo. Primero desenganchala desde el Tablero.');
+      alert(`No se pudo eliminar la unidad: ${error.message}`);
       return;
     }
     onSelectVehicle(null);
