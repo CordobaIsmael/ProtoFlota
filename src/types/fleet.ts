@@ -1,0 +1,155 @@
+export type AssetType = 'TRACTOR' | 'SEMI' | 'CHASIS';
+export type OperationScope = 'LARGA_DISTANCIA' | 'LOCAL' | 'AMBOS';
+export type OwnershipType = 'PROPIO' | 'TERCERO';
+export type EmploymentType = 'PROPIO' | 'TERCERO';
+export type GpsProvider = 'MEGATRANS' | 'GLOBALGPS' | 'NINGUNO';
+export type VehicleStatus = 'ACTIVO' | 'TALLER' | 'BAJA';
+export type OnboardingStatus = 'EN_ALTA' | 'ACTIVO' | 'SUSPENDIDO' | 'BAJA';
+export type EntityType = 'DRIVER' | 'TRACTOR' | 'SEMI' | 'CHASIS';
+export type Responsibility = 'CHOFER' | 'ADMINISTRACION' | 'ESTUDIO_CONTABLE' | 'SEGURO';
+export type DocStatus = 'PENDIENTE' | 'PRESENTADO' | 'RECHAZADO';
+
+export interface Profile {
+  id: string;
+  email: string | null;
+  full_name: string;
+  role: 'owner' | 'admin';
+  created_at: string;
+}
+
+export interface Vehicle {
+  id: string;
+  plate: string;
+  internal_code: string | null;
+  asset_type: AssetType;
+  operation_scope: OperationScope;
+  ownership: OwnershipType;
+  owner_name: string | null;
+  brand: string | null;
+  model: string | null;
+  year: number | null;
+  has_senasa: boolean;
+  senasa_category: string | null;
+  gps_provider: GpsProvider;
+  gps_device_id: string | null;
+  odometer_km: number;
+  last_lat: number | null;
+  last_lng: number | null;
+  last_speed_kmh: number | null;
+  last_gps_at: string | null;
+  status: VehicleStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Driver {
+  id: string;
+  full_name: string;
+  dni: string;
+  cuil_cuit: string | null;
+  phone_whatsapp: string | null;
+  employment_type: EmploymentType;
+  operation_scope: OperationScope;
+  license_category: string | null;
+  onboarding_status: OnboardingStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ActiveSet {
+  id: string;
+  name: string;
+  tractor_id: string;
+  semi_id: string | null;
+  driver_id: string | null;
+  operation_scope: 'LARGA_DISTANCIA' | 'LOCAL';
+  assigned_at: string;
+  ended_at: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface DocumentRequirement {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  entity_type: EntityType;
+  applies_to_employment: 'ALL' | 'PROPIO' | 'TERCERO';
+  applies_to_ownership: 'ALL' | 'PROPIO' | 'TERCERO';
+  applies_to_scope: 'ALL' | 'LARGA_DISTANCIA' | 'LOCAL';
+  requires_senasa_flag: boolean;
+  has_expiration: boolean;
+  warning_days: number;
+  is_mandatory: boolean;
+  is_active: boolean;
+  responsibility: Responsibility;
+  requires_clause_check: boolean;
+  clause_label: string | null;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface ComplianceDocument {
+  id: string;
+  requirement_id: string;
+  driver_id: string | null;
+  vehicle_id: string | null;
+  status: DocStatus;
+  issue_date: string | null;
+  expiration_date: string | null;
+  clause_verified: boolean;
+  document_number: string | null;
+  file_path: string | null;
+  file_name: string | null;
+  notes: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WhatsAppLog {
+  id: string;
+  driver_id: string;
+  message_text: string;
+  missing_count: number;
+  sent_by: string | null;
+  sent_at: string;
+}
+
+export interface GpsIntegration {
+  id: string;
+  provider: 'MEGATRANS' | 'GLOBALGPS';
+  display_name: string;
+  api_base_url: string | null;
+  auth_type: string;
+  is_enabled: boolean;
+  sync_interval_minutes: number;
+  last_sync_at: string | null;
+  last_sync_status: string;
+  notes: string | null;
+  updated_at: string;
+}
+
+export type ItemTrafficStatus = 'VIGENTE' | 'POR_VENCER' | 'VENCIDO' | 'FALTANTE' | 'SIN_CLAUSULA';
+export type OverallAptitude = 'APTO' | 'POR_VENCER' | 'NO_APTO';
+
+export interface EvaluatedItem {
+  requirement: DocumentRequirement;
+  document: ComplianceDocument | null;
+  status: ItemTrafficStatus;
+  daysLeft: number | null;
+  reason: string;
+}
+
+export interface EntityEvaluation {
+  aptitude: OverallAptitude;
+  items: EvaluatedItem[];
+  totalMandatory: number;
+  completedMandatory: number;
+  blockingCount: number;
+  warningCount: number;
+  progressPercent: number;
+}
