@@ -30,7 +30,7 @@ import { PdfBundleModal, type PdfBundleInitialSelection } from './components/Pdf
 import { ReportsIncidentsTab } from './components/ReportsIncidentsTab';
 import { SettingsGpsTab } from './components/SettingsGpsTab';
 import { WorkOrdersTab } from './components/WorkOrdersTab';
-import { AlertBanner, Button, Field, SidebarNavItem, TextInput } from './components/ui';
+import { AlertBanner, BrandMark, Button, Field, SidebarNavItem, TextInput } from './components/ui';
 import { supabase } from './lib/supabase';
 import type {
   ActiveSet,
@@ -269,10 +269,10 @@ export function App() {
 
   if (!authReady || (session && profileLoading)) {
     return (
-      <div className="min-h-screen bg-[#0c0e10] flex items-center justify-center">
-        <div className="flex items-center gap-3 px-4 py-2.5 border border-[#242a30] rounded-[4px] bg-[#131619]">
-          <span className="w-2 h-2 rounded-[1px] bg-[#2ea68a]" />
-          <span className="font-mono-tech text-xs tracking-wider uppercase text-[#eef1f3]">
+      <div className="min-h-screen bg-[#0a0f14] flex items-center justify-center">
+        <div className="flex items-center gap-3 px-4 py-2.5 border border-[#212e3b] rounded-[4px] bg-[#0e151b]">
+          <BrandMark size={22} />
+          <span className="font-mono-tech text-xs tracking-wider uppercase text-[#edf1f5]">
             Verificando acceso a ProtoFlota...
           </span>
         </div>
@@ -286,13 +286,13 @@ export function App() {
 
   if (recoveryMode) {
     return (
-      <div className="min-h-screen bg-[#111416] pf-tech-grid flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#0e151b] pf-tech-grid flex items-center justify-center p-4">
         <div
           style={{ boxShadow: 'var(--pf-shadow-modal)' }}
           className="w-full max-w-md bg-[var(--pf-surface)] rounded-[6px] border border-[var(--pf-border)] overflow-hidden"
         >
           <div className="px-6 py-5 border-b border-[var(--pf-divider)] flex items-center gap-3">
-            <div className="w-9 h-9 rounded-[4px] bg-[#111416] text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-[4px] bg-[#0e151b] text-[#e69422] flex items-center justify-center shrink-0">
               <KeyRound className="w-4 h-4" />
             </div>
             <div>
@@ -347,7 +347,7 @@ export function App() {
 
   if (!isAuthorizedAdmin) {
     return (
-      <div className="min-h-screen bg-[#111416] pf-tech-grid flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#0e151b] pf-tech-grid flex items-center justify-center p-4">
         <div
           style={{ boxShadow: 'var(--pf-shadow-modal)' }}
           className="w-full max-w-md bg-[var(--pf-surface)] rounded-[6px] border border-[var(--pf-border)] p-6 space-y-5"
@@ -471,19 +471,17 @@ export function App() {
         className="hidden md:flex bg-[var(--pf-rail)] text-[#eef1f3] flex-col justify-between sticky top-0 h-screen shrink-0 border-r border-[var(--pf-rail-border)] transition-[width] duration-150 ease-out overflow-hidden select-none"
       >
         <div className="flex flex-col min-h-0">
-          {/* Brand Lockup */}
+          {/* Brand Lockup — Original ProtoFlota Truck + Amber Beacon */}
           <div className="h-[52px] px-3.5 border-b border-[var(--pf-rail-border)] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-[4px] bg-[#eef1f3] text-[#111416] flex items-center justify-center font-mono-tech font-bold text-[11px] tracking-tighter shrink-0">
-                PF
-              </div>
+              <BrandMark size={28} />
               {!sidebarCollapsed && (
                 <div className="min-w-0">
-                  <h1 className="font-bold text-[13px] tracking-[-0.02em] truncate text-white leading-none">
+                  <h1 className="font-bold text-[13.5px] tracking-[-0.025em] truncate text-white leading-none">
                     ProtoFlota
                   </h1>
-                  <p className="font-mono-tech text-[9px] uppercase tracking-[0.12em] text-[#7c8792] truncate mt-1">
-                    Ops · Control
+                  <p className="font-mono-tech text-[9px] uppercase tracking-[0.14em] text-[#e69422] truncate mt-1">
+                    Control · Flota
                   </p>
                 </div>
               )}
@@ -511,9 +509,9 @@ export function App() {
               <div className="space-y-0.5">
                 {(
                   [
-                    ['ALL', 'Todas', companyCounts.ALL, 'bg-[#eef1f3]'],
-                    ['INTERPROVINCIAL', 'Interprovincial', companyCounts.INTERPROVINCIAL, 'bg-[#2ea68a]'],
-                    ['OTAPEYA', 'Otapeya', companyCounts.OTAPEYA, 'bg-[#6b9ac4]'],
+                    ['ALL', 'Todas', companyCounts.ALL, 'bg-[#edf1f5]'],
+                    ['INTERPROVINCIAL', 'Interprovincial', companyCounts.INTERPROVINCIAL, 'bg-[#e69422]'],
+                    ['OTAPEYA', 'Otapeya', companyCounts.OTAPEYA, 'bg-[#5899cc]'],
                   ] as const
                 ).map(([val, label, count, dotClass]) => {
                   const active = companyFilter === val;
@@ -528,21 +526,21 @@ export function App() {
                       }}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[4px] text-xs transition cursor-pointer ${
                         active
-                          ? 'bg-[#eef1f3] text-[#111416] font-semibold'
-                          : 'text-[#a3adb7] hover:text-white hover:bg-white/6 font-medium'
+                          ? 'bg-[#edf1f5] text-[#0e151b] font-semibold'
+                          : 'text-[#9eb0c0] hover:text-white hover:bg-white/6 font-medium'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         <span
                           className={`w-1.5 h-1.5 rounded-[1px] shrink-0 ${
-                            active ? 'bg-[#111416]' : dotClass
+                            active ? 'bg-[#0e151b]' : dotClass
                           }`}
                         />
                         <span className="truncate">{label}</span>
                       </span>
                       <span
                         className={`font-mono-tech text-[11px] ${
-                          active ? 'text-[#111416]/75' : 'text-[#6c7680]'
+                          active ? 'text-[#0e151b]/75' : 'text-[#6c7c8c]'
                         }`}
                       >
                         {count}
@@ -578,15 +576,15 @@ export function App() {
         {/* Bottom Operator Ledger & Sign Out */}
         <div className="border-t border-[var(--pf-rail-border)] p-2.5 space-y-1">
           {!sidebarCollapsed && (
-            <div className="px-2.5 py-2 rounded-[4px] bg-[#161a1e] border border-[var(--pf-rail-border)]">
+            <div className="px-2.5 py-2 rounded-[4px] bg-[#141d26] border border-[var(--pf-rail-border)]">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#2ea68a]">
-                  <span className="w-1.5 h-1.5 rounded-[1px] bg-[#2ea68a]" />
+                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#32b986]">
+                  <span className="w-1.5 h-1.5 rounded-[1px] bg-[#32b986]" />
                   En línea
                 </span>
-                <span className="font-mono-tech text-[9px] text-[#6b7680]">SUPABASE</span>
+                <span className="font-mono-tech text-[9px] text-[#6d7e8f]">TELEMETRÍA</span>
               </div>
-              <p className="font-mono-tech text-[10px] text-[#9aa4ae] truncate mt-1">
+              <p className="font-mono-tech text-[10px] text-[#9eb0c0] truncate mt-1">
                 {session.user.email}
               </p>
             </div>
@@ -608,18 +606,17 @@ export function App() {
       {/* Main Content Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky Utility Header (52px, flush hairline-bounded) */}
-        <header className="sticky top-0 z-30 h-[52px] bg-[#111416] md:bg-[var(--pf-surface)] text-[#eef1f3] md:text-[var(--pf-ink)] border-b border-[#252b30] md:border-[var(--pf-border)] px-3 sm:px-6 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 h-[52px] bg-[#0e151b] md:bg-[var(--pf-surface)] text-[#edf1f5] md:text-[var(--pf-ink)] border-b border-[#212e3b] md:border-[var(--pf-border)] px-3 sm:px-6 flex items-center justify-between gap-3">
           {/* Mobile Brand */}
           <div className="flex items-center gap-2 md:hidden shrink-0">
-            <div className="w-7 h-7 rounded-[4px] bg-[#eef1f3] text-[#111416] flex items-center justify-center font-mono-tech font-bold text-[11px]">
-              PF
-            </div>
+            <BrandMark size={26} />
             <h1 className="font-bold text-sm tracking-tight text-white">ProtoFlota</h1>
           </div>
 
           {/* Desktop Context Breadcrumb + Command Trigger */}
           <div className="hidden md:flex items-center gap-4 min-w-0">
             <div className="flex items-center gap-2 text-xs min-w-0">
+              <span className="w-1.5 h-1.5 rounded-[1px] bg-[var(--pf-brand)] shrink-0" />
               <span className="font-semibold text-[var(--pf-ink)] truncate">{activeNavLabel}</span>
               <span className="text-[var(--pf-border-strong)]">/</span>
               <span className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)] truncate">
@@ -657,7 +654,7 @@ export function App() {
               className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[4px] bg-white/10 md:bg-[var(--pf-surface)] hover:bg-white/15 md:hover:bg-[var(--pf-inset-subtle)] border border-white/15 md:border-[var(--pf-border-strong)] text-white md:text-[var(--pf-ink)] text-xs font-semibold transition cursor-pointer"
               title="Carga Masiva Mensual (F.931 / Seguros)"
             >
-              <Layers className="w-3.5 h-3.5 text-[#2ea68a] md:text-[var(--pf-accent)]" />
+              <Layers className="w-3.5 h-3.5 text-[#e69422] md:text-[var(--pf-brand)]" />
               <span className="hidden sm:inline">Carga Masiva</span>
               <span className="sm:hidden">Masiva</span>
             </button>
@@ -665,7 +662,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setPdfModalSelection({})}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[4px] bg-[#2ea68a] md:bg-[var(--pf-ink)] hover:opacity-90 text-[#111416] md:text-[var(--pf-surface)] text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[4px] bg-[#e69422] md:bg-[var(--pf-ink)] hover:opacity-90 text-[#0e151b] md:text-[var(--pf-surface)] text-xs font-semibold transition cursor-pointer"
             >
               <FileStack className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Carpeta PDF</span>
@@ -707,7 +704,7 @@ export function App() {
         </header>
 
         {/* Mobile Company Scope Strip */}
-        <div className="md:hidden bg-[#161a1e] px-3 py-1.5 grid grid-cols-3 gap-1 border-b border-[#252b30]">
+        <div className="md:hidden bg-[#141d26] px-3 py-1.5 grid grid-cols-3 gap-1 border-b border-[#212e3b]">
           {(
             [
               ['ALL', `Todas (${companyCounts.ALL})`],
@@ -892,7 +889,7 @@ export function App() {
                 }`}
               >
                 {active && (
-                  <span className="absolute top-0 inset-x-3 h-[2px] bg-[var(--pf-accent)]" />
+                  <span className="absolute top-0 inset-x-3 h-[2px] bg-[var(--pf-brand)]" />
                 )}
                 <span className="relative">
                   <Icon className="w-[18px] h-[18px]" />

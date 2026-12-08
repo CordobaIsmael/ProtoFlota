@@ -1,11 +1,11 @@
 {
-  "name": "ProtoFlota — Control de Flota",
+  "name": "ProtoFlota — Control Operativo de Flota",
   "short_name": "ProtoFlota",
   "description": "Control de flota, vencimientos, SENASA, OTs e incidentes — Interprovincial & Otapeya.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#16342c",
-  "theme_color": "#16342c",
+  "background_color": "#0E151B",
+  "theme_color": "#0E151B",
   "lang": "es-AR",
   "icons": [
     {

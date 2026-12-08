@@ -8,140 +8,152 @@
 }
 
 /* ==========================================================================
-   PROTOFLOTA DESIGN SYSTEM — TOKENS & ARCHITECTURE
+   PROTOFLOTA BRAND IDENTITY & DESIGN TOKENS
+   Direction: "Acero Nocturno & Baliza Ámbar" — Precision Freight Telemetry
    --------------------------------------------------------------------------
+   Brand Core:
+     Primary Anchor   : Dispatch Slate (#0E151B) — chassis, control, security
+     Brand Signal     : Highway Amber  (#C86D00 / #E69422) — operational beacon
+     Technical Second : Meridian Steel (#1F4E73 / #5899CC) — route & telemetry
+
    Elevation Planes:
      Level -1 : Structural Rail & Dark Consoles (--pf-rail)
-     Level  0 : Architectural Canvas (--pf-canvas) — flush headers, KPI bands
+     Level  0 : Architectural Canvas (--pf-canvas)
      Level  1 : Data Sheets & Ledgers (--pf-surface) — 1px rules, shadow-none
      Level  2 : Floating Dialogs & Palette (--pf-surface + --pf-shadow-modal)
-
-   Control Heights:
-     sm : 28px (1.75rem)  — inline ledger / table row actions
-     md : 36px (2.25rem)  — standard buttons, inputs, selects, search, filters
-     lg : 40px (2.5rem)   — primary modal & authentication CTAs
-
-   Radii:
-     2px : micro tags, indicators, badges
-     4px : controls (buttons, inputs, alerts, filter segments)
-     6px : modals & floating panels
-     0px : structural bands, ledgers, full-width strips
    ========================================================================== */
 
 :root {
-  /* Surfaces */
-  --pf-canvas: #f2f1ed;
-  --pf-surface: #fcfbf9;
-  --pf-surface-hover: #f5f3ee;
-  --pf-inset: #e8e6df;
-  --pf-inset-subtle: #f4f2ec;
-  --pf-rail: #111416;
-  --pf-rail-elevated: #1a1f23;
-  --pf-rail-border: #252b30;
+  /* Surfaces — Technical Paper & Steel Daylight */
+  --pf-canvas: #eef0f2;
+  --pf-surface: #fafbfc;
+  --pf-surface-hover: #f2f5f8;
+  --pf-inset: #e2e6eb;
+  --pf-inset-subtle: #f0f3f6;
+  --pf-rail: #0e151b;
+  --pf-rail-elevated: #17212b;
+  --pf-rail-border: #212e3b;
 
   /* Ink Hierarchy */
-  --pf-ink: #111416;
-  --pf-ink-secondary: #434b52;
-  --pf-ink-muted: #687179;
-  --pf-ink-faint: #8c959c;
+  --pf-ink: #0e151b;
+  --pf-ink-secondary: #3b4754;
+  --pf-ink-muted: #606e7c;
+  --pf-ink-faint: #8492a0;
 
   /* Borders & Hairlines */
-  --pf-border: #dcd9d0;
-  --pf-border-strong: #c5c0b4;
-  --pf-divider: #e6e3db;
+  --pf-border: #d5dce3;
+  --pf-border-strong: #bac4cf;
+  --pf-divider: #e2e7ed;
 
-  /* Semantic Status Signals (reserved strictly for operational status) */
-  --pf-accent: #0f5e4d;
-  --pf-accent-hover: #0b493b;
-  --pf-accent-soft: #e6f2ef;
-  --pf-accent-border: #b5d7ce;
+  /* Brand Signal — Highway Signal Amber (precision beacon, never decorative neon) */
+  --pf-brand: #c86d00;
+  --pf-brand-bright: #e69422;
+  --pf-brand-hover: #a85b00;
+  --pf-brand-soft: #fdf3e4;
+  --pf-brand-border: #e6c494;
 
-  --pf-danger: #c43628;
-  --pf-danger-hover: #a62b1f;
-  --pf-danger-soft: #fbece9;
-  --pf-danger-border: #eabcb6;
+  /* Secondary Technical Accent — Meridian Steel (route & GPS telemetry) */
+  --pf-accent: #1f4e73;
+  --pf-accent-hover: #173d5b;
+  --pf-accent-soft: #e9f1f7;
+  --pf-accent-border: #b6cde0;
 
-  --pf-warn: #a65f00;
-  --pf-warn-soft: #fcf3e3;
-  --pf-warn-border: #e6c994;
-
-  --pf-info: #1b567e;
-  --pf-info-soft: #eaf2f7;
-  --pf-info-border: #bdd4e4;
-
-  --pf-ok: #126648;
+  /* Operational Traffic Semantics (strictly reserved for live compliance & status) */
+  --pf-ok: #136b4b;
   --pf-ok-soft: #e6f4ee;
-  --pf-ok-border: #b2dbc9;
+  --pf-ok-border: #b0dac8;
 
-  /* Company Key Dots (subtle 6px markers, never loud pills) */
-  --pf-company-inter: #0f5e4d;
-  --pf-company-otapeya: #3c6997;
+  --pf-warn: #b56200;
+  --pf-warn-soft: #fdf3e4;
+  --pf-warn-border: #e6c494;
+
+  --pf-danger: #c23026;
+  --pf-danger-hover: #a1251d;
+  --pf-danger-soft: #fbece9;
+  --pf-danger-border: #eab9b4;
+
+  --pf-info: #1f4e73;
+  --pf-info-soft: #e9f1f7;
+  --pf-info-border: #b6cde0;
+
+  /* Company Key Markers (6px geometric markers) */
+  --pf-company-inter: #c86d00;
+  --pf-company-otapeya: #1f4e73;
 
   /* Functional Shadows (Level 2 & Tooltips ONLY) */
-  --pf-shadow-modal: 0 24px 48px -12px rgba(17, 20, 22, 0.28), 0 0 0 1px rgba(17, 20, 22, 0.08);
-  --pf-shadow-tooltip: 0 6px 16px -4px rgba(17, 20, 22, 0.25);
+  --pf-shadow-modal: 0 24px 48px -12px rgba(14, 21, 27, 0.3), 0 0 0 1px rgba(14, 21, 27, 0.08);
+  --pf-shadow-tooltip: 0 6px 16px -4px rgba(14, 21, 27, 0.28);
 
   /* Focus Ring */
-  --pf-focus-ring: rgba(17, 20, 22, 0.22);
+  --pf-focus-ring: rgba(14, 21, 27, 0.22);
 
-  /* Radius & Sizing Tokens */
+  /* Radius Scale */
   --pf-radius-xs: 2px;
   --pf-radius-sm: 4px;
   --pf-radius-md: 6px;
 }
 
 html.dark {
-  /* Surfaces — Night Dispatch Telemetry */
-  --pf-canvas: #0c0e10;
-  --pf-surface: #131619;
-  --pf-surface-hover: #191d21;
-  --pf-inset: #1c2126;
-  --pf-inset-subtle: #161a1e;
-  --pf-rail: #080a0c;
-  --pf-rail-elevated: #13171b;
-  --pf-rail-border: #20252b;
+  /* Surfaces — Night Dispatch Control Room */
+  --pf-canvas: #0a0f14;
+  --pf-surface: #111820;
+  --pf-surface-hover: #17202a;
+  --pf-inset: #1a242f;
+  --pf-inset-subtle: #141c25;
+  --pf-rail: #070b0f;
+  --pf-rail-elevated: #121b24;
+  --pf-rail-border: #1d2936;
 
   /* Ink Hierarchy */
-  --pf-ink: #eef1f3;
-  --pf-ink-secondary: #adb6be;
-  --pf-ink-muted: #7c868f;
-  --pf-ink-faint: #59626b;
+  --pf-ink: #edf1f5;
+  --pf-ink-secondary: #a8b5c2;
+  --pf-ink-muted: #768594;
+  --pf-ink-faint: #536270;
 
   /* Borders & Hairlines */
-  --pf-border: #242a30;
-  --pf-border-strong: #353d46;
-  --pf-divider: #1d2227;
+  --pf-border: #202c39;
+  --pf-border-strong: #314152;
+  --pf-divider: #19232e;
 
-  /* Semantic Status Signals */
-  --pf-accent: #2ea68a;
-  --pf-accent-hover: #3bc0a1;
-  --pf-accent-soft: rgba(46, 166, 138, 0.14);
-  --pf-accent-border: rgba(46, 166, 138, 0.34);
+  /* Brand Signal — Highway Signal Amber */
+  --pf-brand: #e69422;
+  --pf-brand-bright: #f2a93b;
+  --pf-brand-hover: #f2a93b;
+  --pf-brand-soft: rgba(230, 148, 34, 0.14);
+  --pf-brand-border: rgba(230, 148, 34, 0.35);
 
-  --pf-danger: #e86254;
-  --pf-danger-hover: #f27568;
-  --pf-danger-soft: rgba(232, 98, 84, 0.14);
-  --pf-danger-border: rgba(232, 98, 84, 0.36);
+  /* Secondary Technical Accent — Meridian Steel */
+  --pf-accent: #5899cc;
+  --pf-accent-hover: #70ade0;
+  --pf-accent-soft: rgba(88, 153, 204, 0.14);
+  --pf-accent-border: rgba(88, 153, 204, 0.34);
 
-  --pf-warn: #e09a32;
-  --pf-warn-soft: rgba(224, 154, 50, 0.14);
-  --pf-warn-border: rgba(224, 154, 50, 0.34);
+  /* Operational Traffic Semantics */
+  --pf-ok: #32b986;
+  --pf-ok-soft: rgba(50, 185, 134, 0.14);
+  --pf-ok-border: rgba(50, 185, 134, 0.34);
 
-  --pf-info: #5ba4d6;
-  --pf-info-soft: rgba(91, 164, 214, 0.14);
-  --pf-info-border: rgba(91, 164, 214, 0.34);
+  --pf-warn: #e69422;
+  --pf-warn-soft: rgba(230, 148, 34, 0.14);
+  --pf-warn-border: rgba(230, 148, 34, 0.34);
 
-  --pf-ok: #38b887;
-  --pf-ok-soft: rgba(56, 184, 135, 0.14);
-  --pf-ok-border: rgba(56, 184, 135, 0.34);
+  --pf-danger: #eb5e54;
+  --pf-danger-hover: #f4746b;
+  --pf-danger-soft: rgba(235, 94, 84, 0.14);
+  --pf-danger-border: rgba(235, 94, 84, 0.36);
 
-  --pf-company-inter: #2ea68a;
-  --pf-company-otapeya: #6b9ac4;
+  --pf-info: #5899cc;
+  --pf-info-soft: rgba(88, 153, 204, 0.14);
+  --pf-info-border: rgba(88, 153, 204, 0.34);
 
-  --pf-shadow-modal: 0 24px 56px -12px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --pf-shadow-tooltip: 0 8px 20px -4px rgba(0, 0, 0, 0.55);
+  /* Company Key Markers */
+  --pf-company-inter: #e69422;
+  --pf-company-otapeya: #5899cc;
 
-  --pf-focus-ring: rgba(238, 241, 243, 0.24);
+  --pf-shadow-modal: 0 24px 56px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --pf-shadow-tooltip: 0 8px 20px -4px rgba(0, 0, 0, 0.58);
+
+  --pf-focus-ring: rgba(230, 148, 34, 0.3);
 }
 
 @layer base {
@@ -152,6 +164,11 @@ html.dark {
     color: var(--pf-ink);
     -webkit-tap-highlight-color: transparent;
     font-feature-settings: "tnum" on, "lnum" on;
+  }
+
+  /* Calibrated technical icon stroke across Lucide icons */
+  svg.lucide {
+    stroke-width: 1.75;
   }
 
   input,
@@ -177,8 +194,18 @@ html.dark {
 
   button:focus-visible,
   a:focus-visible {
-    outline: 2px solid var(--pf-ink);
+    outline: 2px solid var(--pf-brand);
     outline-offset: 1px;
+  }
+
+  /* Consistent tabular ledger polish */
+  table thead th {
+    font-family: var(--font-mono);
+    letter-spacing: 0.1em;
+  }
+
+  table tbody tr.cursor-pointer:hover {
+    box-shadow: inset 2px 0 0 var(--pf-brand);
   }
 }
 
@@ -193,10 +220,11 @@ html.dark {
 }
 
 .pf-eyebrow {
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: 0.11em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--pf-ink-muted);
 }
@@ -222,11 +250,21 @@ html.dark {
   cursor: not-allowed;
 }
 
-/* Architectural grid strictly for authentication brand panel */
+/* Interactive table row left signal accent */
+.pf-ledger-row {
+  transition: background-color 100ms ease, box-shadow 100ms ease;
+}
+
+.pf-ledger-row:hover {
+  background-color: var(--pf-surface-hover);
+  box-shadow: inset 2px 0 0 var(--pf-brand);
+}
+
+/* Architectural coordinate grid strictly for authentication brand panel */
 .pf-tech-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(237, 241, 245, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(237, 241, 245, 0.04) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 

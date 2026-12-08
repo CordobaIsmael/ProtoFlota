@@ -301,7 +301,7 @@ export function BulkUploadModal({
       eyebrow="Renovación en Lote"
       title="Carga Masiva Mensual"
       subtitle="Subí 1 solo PDF (F.931 o Seguro de Flota) y aplicá a múltiples legajos en simultáneo."
-      icon={<Layers className="w-4 h-4 text-[#2ea68a]" />}
+      icon={<Layers className="w-4 h-4 text-[#e69422]" />}
       size="lg"
       onClose={onClose}
     >

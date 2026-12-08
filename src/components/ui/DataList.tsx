@@ -19,16 +19,23 @@ export function PageHeader({
   bottomSlot?: ReactNode;
 }) {
   return (
-    <div className={`border-b border-[var(--pf-border)] ${bottomSlot ? 'space-y-4' : 'pb-5'}`}>
+    <div
+      className={`relative border-b border-[var(--pf-border)] ${bottomSlot ? 'space-y-4' : 'pb-5'}`}
+    >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="pf-eyebrow">{eyebrow}</p>
-          <div className="flex items-baseline gap-2.5 mt-1 flex-wrap">
-            <h2 className="text-2xl sm:text-[28px] font-bold tracking-[-0.025em] text-[var(--pf-ink)] leading-tight">
+          <p className="pf-eyebrow inline-flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-[1px] bg-[var(--pf-brand)] shrink-0" />
+            <span>{eyebrow}</span>
+          </p>
+          <div className="flex items-baseline gap-2.5 mt-1.5 flex-wrap">
+            <h2 className="text-2xl sm:text-[28px] font-bold tracking-[-0.028em] text-[var(--pf-ink)] leading-tight">
               {title}
             </h2>
             {count !== undefined && (
-              <span className="font-mono-tech text-sm text-[var(--pf-ink-muted)]">({count})</span>
+              <span className="font-mono-tech text-xs font-semibold text-[var(--pf-ink-muted)]">
+                [{count}]
+              </span>
             )}
           </div>
           {description && (
@@ -38,6 +45,12 @@ export function PageHeader({
         {actions && <div className="flex items-center gap-2 shrink-0 flex-wrap">{actions}</div>}
       </div>
       {bottomSlot}
+      {!bottomSlot && (
+        <span
+          aria-hidden="true"
+          className="absolute left-0 bottom-[-1px] w-9 h-[2px] bg-[var(--pf-brand)]"
+        />
+      )}
     </div>
   );
 }
@@ -171,13 +184,13 @@ export function SidebarNavItem({
       }`}
     >
       {active && (
-        <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] bg-[#2ea68a] rounded-r-[2px]" />
+        <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] bg-[#e69422] rounded-r-[2px]" />
       )}
       <span className="flex items-center gap-2.5 min-w-0">
         <span className="relative">
-          <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#2ea68a]' : 'text-[#7c8792]'}`} />
+          <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#e69422]' : 'text-[#738496]'}`} />
           {collapsed && badge && badge > 0 ? (
-            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-[1px] bg-[#e86254]" />
+            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-[1px] bg-[#eb5e54]" />
           ) : null}
         </span>
         {!collapsed && <span className="truncate">{label}</span>}
@@ -187,8 +200,8 @@ export function SidebarNavItem({
         <span
           className={`font-mono-tech px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold ${
             active
-              ? 'bg-[#e86254] text-white'
-              : 'bg-[#e86254]/20 text-[#f38c82] border border-[#e86254]/30'
+              ? 'bg-[#eb5e54] text-white'
+              : 'bg-[#eb5e54]/20 text-[#f58c84] border border-[#eb5e54]/30'
           }`}
         >
           {badge}

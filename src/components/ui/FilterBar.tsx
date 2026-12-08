@@ -24,7 +24,7 @@ export function SegmentedFilter<T extends string>({
 }) {
   const activeClass =
     accent === 'brand'
-      ? 'bg-[var(--pf-accent)] text-white'
+      ? 'bg-[var(--pf-brand)] text-white'
       : 'bg-[var(--pf-surface)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)]';
 
   return (
@@ -101,7 +101,7 @@ export function TabBar<T extends string>({
               </span>
             )}
             {active && (
-              <span className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[var(--pf-ink)]" />
+              <span className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[var(--pf-brand)]" />
             )}
           </button>
         );

@@ -1,4 +1,5 @@
 export { AlertBanner, type AlertBannerProps, type AlertTone } from './Alert';
+export { BrandMark } from './BrandMark';
 export {
   CompanyMarker,
   MetaTag,

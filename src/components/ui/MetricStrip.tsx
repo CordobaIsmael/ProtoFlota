@@ -13,12 +13,12 @@ const VALUE_COLOR: Record<MetricTone, string> = {
 };
 
 const TOP_ACCENT: Record<MetricTone, string> = {
-  default: 'bg-[var(--pf-ink)]',
+  default: 'bg-[var(--pf-brand)]',
   ok: 'bg-[var(--pf-ok)]',
   warn: 'bg-[var(--pf-warn)]',
   danger: 'bg-[var(--pf-danger)]',
   info: 'bg-[var(--pf-info)]',
-  accent: 'bg-[var(--pf-accent)]',
+  accent: 'bg-[var(--pf-brand)]',
 };
 
 /**
@@ -64,12 +64,23 @@ export function MetricCell({
   icon,
   onClick,
 }: MetricCellProps) {
+  const hasSignalBar = tone === 'danger' || tone === 'warn';
   const content = (
     <>
-      {onClick && (
+      {hasSignalBar ? (
         <span
-          className={`absolute inset-x-0 top-0 h-[2px] opacity-0 group-hover:opacity-100 transition-opacity ${TOP_ACCENT[tone]}`}
+          aria-hidden="true"
+          className={`absolute left-0 top-0 w-7 h-[2px] ${TOP_ACCENT[tone]} ${
+            onClick ? 'group-hover:w-full transition-all duration-150' : ''
+          }`}
         />
+      ) : (
+        onClick && (
+          <span
+            aria-hidden="true"
+            className={`absolute inset-x-0 top-0 h-[2px] opacity-0 group-hover:opacity-100 transition-opacity ${TOP_ACCENT[tone]}`}
+          />
+        )
       )}
       <div className="flex items-center justify-between gap-2">
         <span className="pf-eyebrow">{label}</span>
@@ -108,5 +119,5 @@ export function MetricCell({
     );
   }
 
-  return <div className="px-4 py-4 sm:px-5 sm:py-4.5 min-w-0">{content}</div>;
+  return <div className="relative px-4 py-4 sm:px-5 sm:py-4.5 min-w-0">{content}</div>;
 }

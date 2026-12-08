@@ -916,7 +916,7 @@ export function ReportsIncidentsTab({
                               size="sm"
                               onClick={() => handleTriggerOtFromIncident(inc)}
                             >
-                              <Wrench className="w-3.5 h-3.5 text-[#2ea68a]" />
+                              <Wrench className="w-3.5 h-3.5 text-[#e69422]" />
                               Generar OT para resolver
                             </Button>
                           )}

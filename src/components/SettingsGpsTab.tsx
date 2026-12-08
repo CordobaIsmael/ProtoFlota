@@ -237,16 +237,16 @@ export function SettingsGpsTab({
           </MetricStrip>
 
           {/* Level -1 Technical API Request Terminal */}
-          <div className="bg-[var(--pf-rail)] text-[#eef1f3] border border-[var(--pf-rail-border)] p-5 space-y-3">
+          <div className="bg-[var(--pf-rail)] text-[#edf1f5] border border-[var(--pf-rail-border)] p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[var(--pf-rail-border)] pb-3">
               <div>
-                <p className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#2ea68a]">
+                <p className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#e69422]">
                   Integración Fase 2 · Sin costo de hardware
                 </p>
                 <h3 className="font-semibold text-sm text-white mt-0.5">
                   Plantilla de solicitud técnica para Megatrans y GlobalGPS
                 </h3>
-                <p className="text-xs text-[#9aa4ae] mt-1">
+                <p className="text-xs text-[#9eb0c0] mt-1">
                   Enviá este pedido a soporte de cada proveedor para conectar la Edge Function y sincronizar posición y odómetro cada 5 minutos.
                 </p>
               </div>
@@ -257,13 +257,13 @@ export function SettingsGpsTab({
                   setCopiedPrompt(true);
                   setTimeout(() => setCopiedPrompt(false), 2000);
                 }}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[4px] bg-[#2ea68a] hover:bg-[#3bc0a1] text-[#091210] font-bold text-xs shrink-0 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[4px] bg-[#e69422] hover:bg-[#f2a93b] text-[#0e151b] font-bold text-xs shrink-0 transition cursor-pointer"
               >
                 {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedPrompt ? 'Mensaje copiado' : 'Copiar solicitud'}
               </button>
             </div>
-            <pre className="whitespace-pre-wrap font-mono-tech text-[11px] bg-[#181c20] border border-[var(--pf-rail-border)] rounded-[4px] p-3.5 text-[#d5dce2] leading-relaxed">
+            <pre className="whitespace-pre-wrap font-mono-tech text-[11px] bg-[#141d26] border border-[var(--pf-rail-border)] rounded-[4px] p-3.5 text-[#d5dce2] leading-relaxed">
               {PROVIDER_REQUEST_TEMPLATE}
             </pre>
           </div>

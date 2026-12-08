@@ -11,9 +11,9 @@ const MODAL_WIDTH: Record<ModalSize, string> = {
 };
 
 const EYEBROW_TONE = {
-  accent: 'text-[#2ea68a]',
-  warn: 'text-[#e09a32]',
-  danger: 'text-[#e86254]',
+  accent: 'text-[#e69422]',
+  warn: 'text-[#e69422]',
+  danger: 'text-[#eb5e54]',
 };
 
 export interface ModalProps {

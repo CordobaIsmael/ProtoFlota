@@ -577,26 +577,26 @@ export function DriversTab({
             </div>
 
             {/* Level -1 WhatsApp Dispatch Terminal */}
-            <div className="bg-[var(--pf-rail)] text-[#eef1f3] border border-[var(--pf-rail-border)] p-4 space-y-3">
+            <div className="bg-[var(--pf-rail)] text-[#edf1f5] border border-[var(--pf-rail-border)] p-4 space-y-3">
               <div className="flex items-start gap-2.5 border-b border-[var(--pf-rail-border)] pb-3">
-                <MessageCircle className="w-4 h-4 text-[#2ea68a] shrink-0 mt-0.5" />
+                <MessageCircle className="w-4 h-4 text-[#32b986] shrink-0 mt-0.5" />
                 <div>
                   <h3 className="font-semibold text-xs text-white">
                     Aviso de Faltantes por WhatsApp
                   </h3>
-                  <p className="text-[11px] text-[#8a949e] mt-0.5">
+                  <p className="text-[11px] text-[#8a9bab] mt-0.5">
                     El chofer recibe únicamente su listado de pendientes.
                   </p>
                 </div>
               </div>
 
-              <pre className="whitespace-pre-wrap font-mono-tech text-[11px] bg-[#181c20] border border-[var(--pf-rail-border)] rounded-[4px] p-3 text-[#d5dce2] leading-relaxed">
+              <pre className="whitespace-pre-wrap font-mono-tech text-[11px] bg-[#141d26] border border-[var(--pf-rail-border)] rounded-[4px] p-3 text-[#d5dce2] leading-relaxed">
                 {wa.text}
               </pre>
 
               {!cleanWhatsAppPhone(selectedDriver.phone_whatsapp) ? (
-                <div className="p-3 rounded-[4px] bg-[#2a2214] border border-[#5e4418] space-y-2">
-                  <p className="text-xs font-semibold text-[#f1c46b] flex items-center gap-1.5">
+                <div className="p-3 rounded-[4px] bg-[#2a2114] border border-[#614418] space-y-2">
+                  <p className="text-xs font-semibold text-[#f2a93b] flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5" />
                     Sin número de WhatsApp cargado
                   </p>
@@ -606,7 +606,7 @@ export function DriversTab({
                       value={quickPhone}
                       onChange={(e) => setQuickPhone(e.target.value)}
                       placeholder="Ej. 291 516-1388"
-                      className="flex-1 h-9 px-3 rounded-[4px] bg-[#111416] text-white border border-[#3a424a] font-mono-tech text-xs font-semibold placeholder:text-[#6c7680]"
+                      className="flex-1 h-9 px-3 rounded-[4px] bg-[#0e151b] text-white border border-[#314152] font-mono-tech text-xs font-semibold placeholder:text-[#6c7c8c]"
                     />
                     <button
                       type="button"
@@ -614,14 +614,14 @@ export function DriversTab({
                       onClick={() =>
                         handleSaveQuickPhoneAndSend(selectedDriver, wa.text, wa.pendingCount, true)
                       }
-                      className="h-9 px-3 rounded-[4px] bg-[#2ea68a] hover:bg-[#3bc0a1] text-[#0b1412] font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      className="h-9 px-3 rounded-[4px] bg-[#32b986] hover:bg-[#3cc994] text-[#071510] font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                       {savingQuickPhone ? 'Guardando...' : 'Guardar y Enviar'}
                     </button>
                   </div>
                   {cleanWhatsAppPhone(quickPhone).length >= 10 && (
-                    <p className="font-mono-tech text-[10px] text-[#2ea68a]">
+                    <p className="font-mono-tech text-[10px] text-[#32b986]">
                       Destino directo: +{cleanWhatsAppPhone(quickPhone)}
                     </p>
                   )}
@@ -631,7 +631,7 @@ export function DriversTab({
                   <button
                     type="button"
                     onClick={() => handleSendWhatsApp(selectedDriver, wa.text, wa.pendingCount)}
-                    className="flex-1 h-9 px-3 rounded-[4px] bg-[#2ea68a] hover:bg-[#3bc0a1] text-[#091210] font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    className="flex-1 h-9 px-3 rounded-[4px] bg-[#32b986] hover:bg-[#3cc994] text-[#071510] font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     Enviar a +{cleanWhatsAppPhone(selectedDriver.phone_whatsapp)}
@@ -643,10 +643,10 @@ export function DriversTab({
                       setCopiedMsg(true);
                       setTimeout(() => setCopiedMsg(false), 2000);
                     }}
-                    className="h-9 px-3 rounded-[4px] bg-[#1b2025] hover:bg-[#242a30] border border-[#2f363e] text-[#eef1f3] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3 rounded-[4px] bg-[#17212b] hover:bg-[#212e3b] border border-[#2d3d4e] text-[#edf1f5] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     {copiedMsg ? (
-                      <Check className="w-3.5 h-3.5 text-[#2ea68a]" />
+                      <Check className="w-3.5 h-3.5 text-[#32b986]" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}

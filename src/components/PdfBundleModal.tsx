@@ -318,7 +318,7 @@ export function PdfBundleModal({
       eyebrow="Exportación de Legajo"
       title="Carpeta Digital — PDF Unificado"
       subtitle="Unifica fotos (DNI, carnet, cédula) y PDFs (F.931, seguro, VTV, SENASA) en un solo archivo."
-      icon={<FileStack className="w-4 h-4 text-[#2ea68a]" />}
+      icon={<FileStack className="w-4 h-4 text-[#e69422]" />}
       size="xl"
       onClose={onClose}
     >

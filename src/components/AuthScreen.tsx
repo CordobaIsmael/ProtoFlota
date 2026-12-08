@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ShieldCheck, Lock, Mail, KeyRound, ArrowRight } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { AlertBanner, Button, Field } from './ui';
+import { AlertBanner, BrandMark, Button, Field } from './ui';
 
 export function AuthScreen() {
   const [mode, setMode] = useState<'login' | 'reset'>('login');
@@ -49,66 +49,65 @@ export function AuthScreen() {
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[var(--pf-canvas)] text-[var(--pf-ink)]">
       {/* Left Architectural Brand Column */}
-      <div className="lg:col-span-7 bg-[#111416] pf-tech-grid text-[#eef1f3] flex flex-col justify-between p-6 sm:p-10 lg:p-14 border-b lg:border-b-0 lg:border-r border-[#242a30]">
-        <div className="flex items-center justify-between gap-4 border-b border-[#252b30] pb-5">
+      <div className="lg:col-span-7 bg-[#0e151b] pf-tech-grid text-[#edf1f5] flex flex-col justify-between p-6 sm:p-10 lg:p-14 border-b lg:border-b-0 lg:border-r border-[#212e3b]">
+        <div className="flex items-center justify-between gap-4 border-b border-[#212e3b] pb-5">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-[4px] bg-[#eef1f3] text-[#111416] flex items-center justify-center font-mono-tech font-bold text-xs tracking-tighter">
-              PF
-            </div>
+            <BrandMark size={34} />
             <div>
-              <span className="font-bold text-sm tracking-tight text-white block leading-none">
+              <span className="font-bold text-sm tracking-[-0.02em] text-white block leading-none">
                 ProtoFlota
               </span>
-              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#8a949e] block mt-1">
+              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#8a9bab] block mt-1">
                 Sistema de Control de Flota
               </span>
             </div>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-2 font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#8a949e] px-2.5 py-1 border border-[#252b30] rounded-[3px] bg-[#161a1e]">
-            <span className="w-1.5 h-1.5 rounded-[1px] bg-[#2ea68a]" />
+          <span className="hidden sm:inline-flex items-center gap-2 font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#9eb0c0] px-2.5 py-1 border border-[#212e3b] rounded-[3px] bg-[#141d26]">
+            <span className="w-1.5 h-1.5 rounded-[1px] bg-[#e69422]" />
             Operación Corporativa
           </span>
         </div>
 
         <div className="my-10 lg:my-0 max-w-xl space-y-6">
-          <p className="font-mono-tech text-[11px] uppercase tracking-[0.16em] text-[#2ea68a]">
+          <p className="inline-flex items-center gap-2 font-mono-tech text-[11px] uppercase tracking-[0.16em] text-[#e69422]">
+            <span className="w-3 h-[2px] bg-[#e69422]" />
             Despacho · Cumplimiento · Mantenimiento
           </p>
           <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-[-0.03em] leading-[1.08] text-white">
             Control operativo y documental para flota de carga pesada.
           </h1>
-          <p className="text-sm sm:text-[15px] text-[#9aa4ae] leading-relaxed max-w-lg">
+          <p className="text-sm sm:text-[15px] text-[#9eb0c0] leading-relaxed max-w-lg">
             Consola unificada para Dirección y Administración de{' '}
-            <span className="text-[#eef1f3] font-medium">Expreso Interprovincial S.R.L.</span> y{' '}
-            <span className="text-[#eef1f3] font-medium">Otapeya Logística S.A.</span>
+            <span className="text-[#edf1f5] font-medium">Expreso Interprovincial S.R.L.</span> y{' '}
+            <span className="text-[#edf1f5] font-medium">Otapeya Logística S.A.</span>
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-0 border-t border-b border-[#252b30] divide-y sm:divide-y-0 sm:divide-x divide-[#252b30] pt-0">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-0 border-t border-b border-[#212e3b] divide-y sm:divide-y-0 sm:divide-x divide-[#212e3b] pt-0">
             <div className="py-4 sm:pr-4">
-              <span className="font-mono-tech text-[10px] text-[#6d7781] block">01</span>
-              <p className="text-xs font-semibold text-[#eef1f3] mt-1">Habilitación de Conjuntos</p>
-              <p className="text-[11px] text-[#8a949e] mt-0.5 leading-snug">
+              <span className="font-mono-tech text-[10px] text-[#e69422] block">01</span>
+              <p className="text-xs font-semibold text-[#edf1f5] mt-1">Habilitación de Conjuntos</p>
+              <p className="text-[11px] text-[#8a9bab] mt-0.5 leading-snug">
                 Cruce en vivo de tractor, semi y chofer.
               </p>
             </div>
             <div className="py-4 sm:px-4">
-              <span className="font-mono-tech text-[10px] text-[#6d7781] block">02</span>
-              <p className="text-xs font-semibold text-[#eef1f3] mt-1">Carpeta Digital PDF</p>
-              <p className="text-[11px] text-[#8a949e] mt-0.5 leading-snug">
+              <span className="font-mono-tech text-[10px] text-[#e69422] block">02</span>
+              <p className="text-xs font-semibold text-[#edf1f5] mt-1">Carpeta Digital PDF</p>
+              <p className="text-[11px] text-[#8a9bab] mt-0.5 leading-snug">
                 Legajos unificados con vencimientos y SENASA.
               </p>
             </div>
             <div className="py-4 sm:pl-4">
-              <span className="font-mono-tech text-[10px] text-[#6d7781] block">03</span>
-              <p className="text-xs font-semibold text-[#eef1f3] mt-1">Órdenes y Gasoil</p>
-              <p className="text-[11px] text-[#8a949e] mt-0.5 leading-snug">
+              <span className="font-mono-tech text-[10px] text-[#e69422] block">03</span>
+              <p className="text-xs font-semibold text-[#edf1f5] mt-1">Órdenes y Gasoil</p>
+              <p className="text-[11px] text-[#8a9bab] mt-0.5 leading-snug">
                 Emisión oficial, facturas QR ARCA e incidentes.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 border-t border-[#252b30] pt-5 text-[11px] font-mono-tech text-[#727d87]">
+        <div className="flex items-center justify-between gap-4 border-t border-[#212e3b] pt-5 text-[11px] font-mono-tech text-[#728495]">
           <span>INTERPROVINCIAL · OTAPEYA</span>
           <span>ACCESO RESTRINGIDO</span>
         </div>
@@ -197,7 +196,7 @@ export function AuthScreen() {
           </div>
 
           <div className="pt-5 border-t border-[var(--pf-divider)] flex items-start gap-2.5 text-[11px] text-[var(--pf-ink-muted)] leading-relaxed">
-            <ShieldCheck className="w-4 h-4 text-[var(--pf-accent)] shrink-0 mt-0.5" />
+            <ShieldCheck className="w-4 h-4 text-[var(--pf-brand)] shrink-0 mt-0.5" />
             <span>
               El alta de nuevos usuarios se realiza únicamente por invitación de Dirección. Los choferes no tienen acceso al sistema.
             </span>
