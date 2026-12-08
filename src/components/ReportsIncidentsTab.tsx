@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
-  AlertTriangle,
   BarChart3,
   Camera,
-  CheckCircle2,
   ClipboardList,
   Download,
   Edit3,
-  Fuel,
   Gauge,
   Image as ImageIcon,
   Loader2,
   Plus,
   Trash2,
-  Truck,
   Wrench,
   Zap,
 } from 'lucide-react';
@@ -38,6 +34,7 @@ import {
   Button,
   ChoiceOption,
   CompanyMarker,
+  ConfirmDialog,
   EmptyState,
   Field,
   FileDropzone,
@@ -163,6 +160,8 @@ export function ReportsIncidentsTab({
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [confirmDeleteInc, setConfirmDeleteInc] = useState<FleetIncident | null>(null);
+  const [deletingInc, setDeletingInc] = useState(false);
 
   const activeVehicles = useMemo(
     () =>
@@ -485,13 +484,19 @@ export function ReportsIncidentsTab({
     }
   }
 
-  async function handleDeleteIncident(inc: FleetIncident) {
-    if (!confirm(`¿Eliminar el incidente #${inc.incident_number} (${inc.vehicle_plate})?`)) return;
-    if (inc.photo_path) {
-      await supabase.storage.from('incidentes').remove([inc.photo_path]);
+  async function handleConfirmDeleteIncident() {
+    if (!confirmDeleteInc) return;
+    setDeletingInc(true);
+    try {
+      if (confirmDeleteInc.photo_path) {
+        await supabase.storage.from('incidentes').remove([confirmDeleteInc.photo_path]);
+      }
+      await supabase.from('fleet_incidents').delete().eq('id', confirmDeleteInc.id);
+      setConfirmDeleteInc(null);
+      await onReload();
+    } finally {
+      setDeletingInc(false);
     }
-    await supabase.from('fleet_incidents').delete().eq('id', inc.id);
-    await onReload();
   }
 
   function handleTriggerOtFromIncident(inc: FleetIncident) {
@@ -628,7 +633,7 @@ export function ReportsIncidentsTab({
   const resolvedCount = incidents.filter((i) => i.status === 'RESUELTO').length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         eyebrow="Auditoría Operativa · Costos e Incidentes"
         title={
@@ -683,74 +688,116 @@ export function ReportsIncidentsTab({
       />
 
       {subTab === 'incidents' ? (
-        <div className="space-y-6">
-          <MetricStrip columns={3}>
-            <MetricCell label="Abiertos" value={openIncidentsCount} tone="warn" />
-            <MetricCell label="Críticos" value={criticalOpenCount} tone="danger" />
-            <MetricCell label="Resueltos" value={resolvedCount} tone="ok" />
-          </MetricStrip>
+        <div className="space-y-4">
+          {/* Paired Compact Telemetry Band: KPIs (3 cols) + 12-Month Bar Chart (9 cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <div className="lg:col-span-3 bg-[var(--pf-surface)] border border-[var(--pf-border)] grid grid-cols-3 lg:grid-cols-1 divide-x lg:divide-x-0 lg:divide-y divide-[var(--pf-divider)]">
+              <button
+                type="button"
+                onClick={() => setStatusFilter(statusFilter === 'PENDIENTE' ? 'ALL' : 'PENDIENTE')}
+                title="Filtrar incidentes pendientes"
+                className={`text-left px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1 hover:bg-[var(--pf-surface-hover)] transition cursor-pointer ${
+                  statusFilter === 'PENDIENTE' ? 'bg-[var(--pf-warn-soft)]' : ''
+                }`}
+              >
+                <span className="text-xs font-medium text-[var(--pf-ink-secondary)]">Abiertos</span>
+                <span className="font-mono-tech text-xl lg:text-2xl font-semibold text-[var(--pf-warn)] leading-none">
+                  {openIncidentsCount}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter(statusFilter === 'CRITICO' ? 'ALL' : 'CRITICO')}
+                title="Filtrar incidentes críticos"
+                className={`text-left px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1 hover:bg-[var(--pf-surface-hover)] transition cursor-pointer ${
+                  statusFilter === 'CRITICO' ? 'bg-[var(--pf-danger-soft)]' : ''
+                }`}
+              >
+                <span className="text-xs font-medium text-[var(--pf-ink-secondary)]">Críticos</span>
+                <span className="font-mono-tech text-xl lg:text-2xl font-semibold text-[var(--pf-danger)] leading-none">
+                  {criticalOpenCount}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter(statusFilter === 'RESUELTO' ? 'ALL' : 'RESUELTO')}
+                title="Filtrar incidentes resueltos"
+                className={`text-left px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1 hover:bg-[var(--pf-surface-hover)] transition cursor-pointer ${
+                  statusFilter === 'RESUELTO' ? 'bg-[var(--pf-ok-soft)]' : ''
+                }`}
+              >
+                <span className="text-xs font-medium text-[var(--pf-ink-secondary)]">Resueltos</span>
+                <span className="font-mono-tech text-xl lg:text-2xl font-semibold text-[var(--pf-ok)] leading-none">
+                  {resolvedCount}
+                </span>
+              </button>
+            </div>
 
-          {/* 12-Month Architectural Bar Chart */}
-          <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] p-5 space-y-4">
-            <SectionHeader
-              eyebrow="Serie Temporal · 12 Meses"
-              title="Incidentes Registrados por Mes"
-              meta={`TOTAL: ${incidentsByMonth.rows.reduce((s, r) => s + r.count, 0)}`}
-            />
+            {/* 12-Month Architectural Bar Chart */}
+            <div className="lg:col-span-9 bg-[var(--pf-surface)] border border-[var(--pf-border)] px-4 py-3 space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-xs font-medium text-[var(--pf-ink-secondary)]">
+                  Incidentes por mes · Últimos 12 meses
+                </p>
+                <span className="font-mono-tech text-xs font-semibold text-[var(--pf-ink-muted)]">
+                  Total: {incidentsByMonth.rows.reduce((s, r) => s + r.count, 0)}
+                </span>
+              </div>
 
-            <div className="h-44 flex items-end gap-1.5 sm:gap-2.5 pt-8 border-b border-[var(--pf-border)] pb-0">
-              {incidentsByMonth.rows.map((row) => {
-                const heightPct =
-                  row.count === 0 ? 3 : Math.max(12, Math.round((row.count / incidentsByMonth.maxCount) * 100));
-                const isHovered = hoveredIncMonth === row.key;
-                return (
+              <div className="h-24 flex items-end gap-1.5 sm:gap-2 pt-6 border-b border-[var(--pf-border)] pb-0">
+                {incidentsByMonth.rows.map((row) => {
+                  const heightPct =
+                    row.count === 0 ? 4 : Math.max(14, Math.round((row.count / incidentsByMonth.maxCount) * 100));
+                  const isHovered = hoveredIncMonth === row.key;
+                  return (
+                    <div
+                      key={row.key}
+                      onMouseEnter={() => setHoveredIncMonth(row.key)}
+                      onMouseLeave={() => setHoveredIncMonth(null)}
+                      onClick={() => setHoveredIncMonth((prev) => (prev === row.key ? null : row.key))}
+                      className="relative flex-1 h-full flex flex-col items-center justify-end gap-0.5 min-w-0 cursor-pointer"
+                    >
+                      {isHovered && (
+                        <div
+                          style={{ boxShadow: 'var(--pf-shadow-tooltip)' }}
+                          className="absolute -top-7 z-20 whitespace-nowrap px-2 py-0.5 rounded-[3px] bg-[var(--pf-rail)] text-white font-mono-tech text-[11px] font-medium pointer-events-none"
+                        >
+                          {row.label} · {row.count} inc.
+                        </div>
+                      )}
+                      <span
+                        className={`font-mono-tech text-[11px] font-medium ${
+                          row.count > 0 ? 'text-[var(--pf-ink-secondary)]' : 'text-transparent'
+                        }`}
+                      >
+                        {row.count}
+                      </span>
+                      <div className="w-full h-full flex items-end bg-[var(--pf-inset-subtle)]">
+                        <div
+                          style={{ height: `${heightPct}%` }}
+                          className={`w-full transition-all duration-200 ${
+                            row.count > 0
+                              ? isHovered
+                                ? 'bg-[var(--pf-danger-hover)]'
+                                : 'bg-[var(--pf-danger)]'
+                              : 'bg-[var(--pf-border)]'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex gap-1.5 sm:gap-2">
+                {incidentsByMonth.rows.map((row) => (
                   <div
                     key={row.key}
-                    onMouseEnter={() => setHoveredIncMonth(row.key)}
-                    onMouseLeave={() => setHoveredIncMonth(null)}
-                    onClick={() => setHoveredIncMonth((prev) => (prev === row.key ? null : row.key))}
-                    className="relative flex-1 h-full flex flex-col items-center justify-end gap-1 min-w-0 cursor-pointer"
+                    className="flex-1 text-center font-mono-tech text-[11px] text-[var(--pf-ink-muted)] truncate"
                   >
-                    {isHovered && (
-                      <div
-                        style={{ boxShadow: 'var(--pf-shadow-tooltip)' }}
-                        className="absolute -top-8 z-20 whitespace-nowrap px-2 py-1 rounded-[3px] bg-[var(--pf-rail)] text-white font-mono-tech text-[10px] font-semibold pointer-events-none"
-                      >
-                        {row.label} · {row.count} inc.
-                      </div>
-                    )}
-                    <span
-                      className={`font-mono-tech text-[10px] font-semibold ${
-                        row.count > 0 ? 'text-[var(--pf-ink-secondary)]' : 'text-transparent'
-                      }`}
-                    >
-                      {row.count}
-                    </span>
-                    <div className="w-full h-full flex items-end bg-[var(--pf-inset-subtle)]">
-                      <div
-                        style={{ height: `${heightPct}%` }}
-                        className={`w-full transition-all duration-200 ${
-                          row.count > 0
-                            ? isHovered
-                              ? 'bg-[var(--pf-danger-hover)]'
-                              : 'bg-[var(--pf-danger)]'
-                            : 'bg-[var(--pf-border)]'
-                        }`}
-                      />
-                    </div>
+                    {row.label}
                   </div>
-                );
-              })}
-            </div>
-            <div className="flex gap-1.5 sm:gap-2.5">
-              {incidentsByMonth.rows.map((row) => (
-                <div
-                  key={row.key}
-                  className="flex-1 text-center font-mono-tech text-[9px] sm:text-[10px] text-[var(--pf-ink-muted)] truncate"
-                >
-                  {row.label}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
 
@@ -760,7 +807,7 @@ export function ReportsIncidentsTab({
               value={search}
               onChange={setSearch}
               placeholder="Buscar por patente, chofer, N° incidente o descripción..."
-              className="flex-1 max-w-md"
+              className="flex-1 max-w-lg"
             />
 
             <div className="flex items-center overflow-x-auto pb-1 lg:pb-0">
@@ -778,111 +825,137 @@ export function ReportsIncidentsTab({
             </div>
           </div>
 
-          {/* Incidents Register */}
+          {/* Incidents Desktop 12-Column Register */}
           {filteredIncidents.length === 0 ? (
             <EmptyState
               icon={<Camera className="w-7 h-7" />}
               title="No hay incidentes reportados con ese filtro"
               description={
-                <>
-                  Usá <strong>Reportar Incidente</strong> para registrar una falla, choque o novedad con foto.
-                </>
+                statusFilter !== 'ALL' || search.trim() ? (
+                  'Probá limpiar la búsqueda o ver todos los estados.'
+                ) : (
+                  <>
+                    Usá <strong>Reportar Incidente</strong> para registrar una falla, choque o novedad con foto.
+                  </>
+                )
+              }
+              action={
+                statusFilter !== 'ALL' || search.trim() ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('ALL');
+                    }}
+                  >
+                    Limpiar filtros
+                  </Button>
+                ) : undefined
               }
             />
           ) : (
-            <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] divide-y divide-[var(--pf-divider)]">
-              {filteredIncidents.map((inc) => {
-                const linkedOt = inc.work_order_id ? otMap.get(inc.work_order_id) : null;
-                const thumbUrl = photoUrls[inc.id];
-                const isImage =
-                  inc.photo_name && !inc.photo_name.toLowerCase().endsWith('.pdf');
-                const sevRail =
-                  inc.severity === 'CRITICO'
-                    ? 'border-l-[var(--pf-danger)]'
-                    : inc.severity === 'MEDIO'
-                      ? 'border-l-[var(--pf-warn)]'
-                      : 'border-l-[var(--pf-info)]';
-                const sevText =
-                  inc.severity === 'CRITICO'
-                    ? 'text-[var(--pf-danger)]'
-                    : inc.severity === 'MEDIO'
-                      ? 'text-[var(--pf-warn)]'
-                      : 'text-[var(--pf-ink-muted)]';
+            <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] overflow-hidden">
+              <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-4 py-2.5 bg-[var(--pf-inset-subtle)] border-b border-[var(--pf-border)] pf-col-header">
+                <div className="col-span-2">N° / Unidad</div>
+                <div className="col-span-3">Incidente / Detalle</div>
+                <div className="col-span-2">Fecha / Chofer / Km</div>
+                <div className="col-span-2">OT / Evidencia</div>
+                <div className="col-span-1">Estado</div>
+                <div className="col-span-2 text-right">Acciones</div>
+              </div>
 
-                return (
-                  <div
-                    key={inc.id}
-                    className={`p-4 hover:bg-[var(--pf-surface-hover)] transition border-l-[3px] ${sevRail} space-y-3`}
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span className="font-mono-tech font-semibold text-xs text-[var(--pf-ink-muted)]">
-                            #{inc.incident_number}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={!inc.vehicle_id}
-                            onClick={() => inc.vehicle_id && onNavigateVehicle(inc.vehicle_id)}
-                            className="font-mono-tech font-bold text-sm text-[var(--pf-ink)] hover:text-[var(--pf-accent)] hover:underline disabled:no-underline cursor-pointer disabled:cursor-default"
-                          >
-                            {inc.vehicle_plate}
-                          </button>
-                          {inc.semi_plate && <MetaTag>+ SEMI {inc.semi_plate}</MetaTag>}
-                          <CompanyMarker company={inc.company} />
-                          <span
-                            className={`font-mono-tech text-[10px] font-bold uppercase tracking-wider ${sevText}`}
-                          >
-                            · {inc.severity}
-                          </span>
+              <div className="divide-y divide-[var(--pf-divider)]">
+                {filteredIncidents.map((inc) => {
+                  const linkedOt = inc.work_order_id ? otMap.get(inc.work_order_id) : null;
+                  const thumbUrl = photoUrls[inc.id];
+                  const isImage =
+                    inc.photo_name && !inc.photo_name.toLowerCase().endsWith('.pdf');
+                  const sevText =
+                    inc.severity === 'CRITICO'
+                      ? 'text-[var(--pf-danger)]'
+                      : inc.severity === 'MEDIO'
+                        ? 'text-[var(--pf-warn)]'
+                        : 'text-[var(--pf-ink-muted)]';
+
+                  return (
+                    <div
+                      key={inc.id}
+                      className="pf-ledger-row px-4 py-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:gap-3 items-center"
+                    >
+                      {/* Col 1-2: # + Plate + Company + Severity */}
+                      <div className="lg:col-span-2 flex items-start justify-between lg:block gap-2 min-w-0">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono-tech font-semibold text-[11px] text-[var(--pf-ink-muted)]">
+                              #{inc.incident_number}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!inc.vehicle_id}
+                              onClick={() => inc.vehicle_id && onNavigateVehicle(inc.vehicle_id)}
+                              className="font-mono-tech font-bold text-xs sm:text-[13px] text-[var(--pf-ink)] hover:text-[var(--pf-accent)] hover:underline disabled:no-underline cursor-pointer disabled:cursor-default"
+                            >
+                              {inc.vehicle_plate}
+                            </button>
+                            {inc.semi_plate && <MetaTag>+{inc.semi_plate}</MetaTag>}
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <CompanyMarker company={inc.company} />
+                            <span
+                              className={`font-mono-tech text-[11px] font-semibold uppercase tracking-wide ${sevText}`}
+                            >
+                              · {inc.severity}
+                            </span>
+                          </div>
                         </div>
+                        <div className="lg:hidden">
+                          <StatusBadge tone={incidentStatusTone(inc.status)}>
+                            {inc.status.replace('_', ' ')}
+                          </StatusBadge>
+                        </div>
+                      </div>
 
-                        <p className="font-semibold text-sm text-[var(--pf-ink)]">{inc.title}</p>
+                      {/* Col 3-5: Title + Description */}
+                      <div className="lg:col-span-3 min-w-0 space-y-0.5">
+                        <p className="font-semibold text-xs sm:text-[13px] text-[var(--pf-ink)] truncate" title={inc.title}>
+                          {inc.title}
+                        </p>
                         {inc.description && (
-                          <p className="text-xs text-[var(--pf-ink-secondary)] whitespace-pre-line">
+                          <p
+                            className="text-xs text-[var(--pf-ink-secondary)] line-clamp-2 leading-snug"
+                            title={inc.description}
+                          >
                             {inc.description}
                           </p>
                         )}
+                      </div>
 
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--pf-ink-muted)] pt-0.5">
-                          <span className="font-mono-tech">
-                            Reporte: {formatDateAr(inc.incident_date)}
+                      {/* Col 6-7: Dates + Driver + Odometer */}
+                      <div className="lg:col-span-2 min-w-0 space-y-0.5 text-[11px] text-[var(--pf-ink-muted)]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono-tech text-[var(--pf-ink-secondary)]">
+                            {formatDateAr(inc.incident_date)}
                           </span>
                           {inc.due_date && (
                             <span className="font-mono-tech font-semibold text-[var(--pf-warn)]">
-                              · Límite: {formatDateAr(inc.due_date)}
+                              · Lím. {formatDateAr(inc.due_date)}
                             </span>
                           )}
-                          {inc.odometer_km && (
-                            <span className="font-mono-tech inline-flex items-center gap-0.5">
-                              · <Gauge className="w-3 h-3" />{' '}
-                              {inc.odometer_km.toLocaleString('es-AR')} km
-                            </span>
-                          )}
-                          {inc.driver_name && <span>· Chofer: {inc.driver_name}</span>}
-                          <span>· Reportó: {inc.reported_by}</span>
                         </div>
-
-                        {linkedOt && (
-                          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--pf-ok)] pt-0.5">
-                            <ClipboardList className="w-3.5 h-3.5" />
-                            <span>
-                              Vinculado a{' '}
-                              <span className="font-mono-tech">OT #{linkedOt.ot_number}</span> (
-                              {linkedOt.provider_name})
-                              {linkedOt.final_amount
-                                ? ` · $${Number(linkedOt.final_amount).toLocaleString('es-AR')}`
-                                : ''}
+                        <p className="truncate">
+                          {inc.driver_name || inc.reported_by}
+                          {inc.odometer_km ? (
+                            <span className="font-mono-tech inline-flex items-center gap-0.5 ml-1.5">
+                              · <Gauge className="w-3 h-3" />
+                              {inc.odometer_km.toLocaleString('es-AR')}
                             </span>
-                          </div>
-                        )}
+                          ) : null}
+                        </p>
                       </div>
 
-                      <div className="flex flex-col items-end gap-2 shrink-0">
-                        <StatusBadge tone={incidentStatusTone(inc.status)}>
-                          {inc.status.replace('_', ' ')}
-                        </StatusBadge>
-
+                      {/* Col 8-9: Linked OT + Photo Evidence */}
+                      <div className="lg:col-span-2 flex items-center gap-2.5 min-w-0">
                         {inc.photo_path && (
                           <button
                             type="button"
@@ -890,7 +963,7 @@ export function ReportsIncidentsTab({
                               const url = thumbUrl || (await getSignedIncidentUrl(inc.photo_path!));
                               if (url) window.open(url, '_blank', 'noopener,noreferrer');
                             }}
-                            className="w-20 h-14 rounded-[4px] border border-[var(--pf-border-strong)] overflow-hidden bg-[var(--pf-inset)] flex items-center justify-center hover:border-[var(--pf-ink)] transition cursor-pointer"
+                            className="w-12 h-9 rounded-[4px] border border-[var(--pf-border-strong)] overflow-hidden bg-[var(--pf-inset)] flex items-center justify-center hover:border-[var(--pf-ink)] transition cursor-pointer shrink-0"
                             title="Ver imagen adjunta"
                           >
                             {thumbUrl && isImage ? (
@@ -900,267 +973,297 @@ export function ReportsIncidentsTab({
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <ImageIcon className="w-4 h-4 text-[var(--pf-ink-muted)]" />
+                              <ImageIcon className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />
                             )}
                           </button>
                         )}
+                        <div className="min-w-0 text-[11px]">
+                          {linkedOt ? (
+                            <div className="text-[var(--pf-ok)] font-semibold truncate">
+                              <span className="inline-flex items-center gap-1">
+                                <ClipboardList className="w-3 h-3 shrink-0" />
+                                <span className="font-mono-tech">OT #{linkedOt.ot_number}</span>
+                              </span>
+                              <p className="text-[11px] text-[var(--pf-ink-muted)] font-normal truncate">
+                                {linkedOt.provider_name}
+                                {linkedOt.final_amount
+                                  ? ` · $${Number(linkedOt.final_amount).toLocaleString('es-AR')}`
+                                  : ''}
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="text-[var(--pf-ink-faint)]">Sin OT vinculada</span>
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--pf-divider)] flex-wrap">
-                      <div>
+                      {/* Col 10: Status (Desktop) */}
+                      <div className="hidden lg:flex lg:col-span-1 items-center">
+                        <StatusBadge tone={incidentStatusTone(inc.status)} showDot={false}>
+                          {inc.status.replace('_', ' ')}
+                        </StatusBadge>
+                      </div>
+
+                      {/* Col 11-12: Actions */}
+                      <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-1.5 flex-wrap">
                         {!linkedOt &&
                           (inc.status === 'PENDIENTE' || inc.status === 'EN_TALLER') && (
                             <Button
                               variant="primary"
                               size="sm"
                               onClick={() => handleTriggerOtFromIncident(inc)}
+                              title="Emitir una Orden de Trabajo vinculada a este incidente"
                             >
                               <Wrench className="w-3.5 h-3.5 text-[#e69422]" />
-                              Generar OT para resolver
+                              <span>Generar OT</span>
                             </Button>
                           )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => openEditIncident(inc)}
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          Editar / Estado
-                        </Button>
-                        <IconButton
-                          variant="danger-ghost"
-                          size="sm"
-                          onClick={() => handleDeleteIncident(inc)}
-                          title="Eliminar incidente"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </IconButton>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openEditIncident(inc)}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </Button>
+                          <IconButton
+                            variant="danger-ghost"
+                            size="sm"
+                            onClick={() => setConfirmDeleteInc(inc)}
+                            title="Eliminar incidente"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </IconButton>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
       ) : (
         /* === REPORTES Y GASTOS ($) === */
-        <div className="space-y-8">
+        <div className="space-y-5">
           <MetricStrip columns={4}>
             <MetricCell
-              label="Total Facturado"
+              label="Total facturado"
               value={`$${analytics.totalSpent.toLocaleString('es-AR')}`}
               caption={`${analytics.totalOts} OTs válidas`}
             />
             <MetricCell
               label="Gasoil"
               value={`$${analytics.fuelSpent.toLocaleString('es-AR')}`}
-              caption={`${analytics.totalLiters.toLocaleString('es-AR')} lts autorizados`}
+              caption={`${analytics.totalLiters.toLocaleString('es-AR')} lts (${
+                analytics.totalSpent > 0
+                  ? Math.round((analytics.fuelSpent / analytics.totalSpent) * 100)
+                  : 0
+              }% del gasto)`}
               tone="warn"
-              icon={<Fuel className="w-3.5 h-3.5" />}
             />
             <MetricCell
-              label="Taller y Repuestos"
+              label="Taller y repuestos"
               value={`$${analytics.maintSpent.toLocaleString('es-AR')}`}
-              caption="Gomería, taller, compras"
+              caption={`${
+                analytics.totalSpent > 0
+                  ? Math.round((analytics.maintSpent / analytics.totalSpent) * 100)
+                  : 0
+              }% del gasto total`}
               tone="accent"
-              icon={<Wrench className="w-3.5 h-3.5" />}
             />
             <MetricCell
-              label="Sin Factura Aún"
+              label="Sin factura aún"
               value={analytics.pendingInvoice}
               caption="OTs emitidas pendientes"
               tone="danger"
-              icon={<AlertTriangle className="w-3.5 h-3.5" />}
             />
           </MetricStrip>
 
-          {/* 12-Month Stacked Spend Chart */}
-          <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] p-5 space-y-4">
-            <div className="flex items-end justify-between flex-wrap gap-3 border-b border-[var(--pf-divider)] pb-3">
-              <div>
-                <p className="pf-eyebrow">Evolución Mensual · ARS</p>
-                <h3 className="text-[15px] font-bold text-[var(--pf-ink)] mt-0.5">
-                  Gastos Facturados — Últimos 12 Meses
-                </h3>
+          {/* Desktop 12-Col Analytics Canvas: Stacked on 1366/1440, Side-by-Side on 1920px */}
+          <div className="grid grid-cols-1 2xl:grid-cols-12 gap-6 items-start">
+            {/* 12-Month Stacked Spend Chart */}
+            <div className="2xl:col-span-6 bg-[var(--pf-surface)] border border-[var(--pf-border)] p-4 space-y-3">
+              <div className="flex items-end justify-between flex-wrap gap-3 border-b border-[var(--pf-divider)] pb-2.5">
+                <div>
+                  <p className="pf-eyebrow">Evolución Mensual · ARS</p>
+                  <h3 className="text-sm font-bold text-[var(--pf-ink)] mt-0.5">
+                    Gastos Facturados — Últimos 12 Meses
+                  </h3>
+                </div>
+                <div className="flex items-center gap-4 font-mono-tech text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1.5 text-[var(--pf-warn)]">
+                    <span className="w-2.5 h-2.5 rounded-[1px] bg-[var(--pf-warn)]" />
+                    Gasoil
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[var(--pf-accent)]">
+                    <span className="w-2.5 h-2.5 rounded-[1px] bg-[var(--pf-accent)]" />
+                    Taller / Compras
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-4 font-mono-tech text-[11px] font-semibold">
-                <span className="inline-flex items-center gap-1.5 text-[var(--pf-warn)]">
-                  <span className="w-2.5 h-2.5 rounded-[1px] bg-[var(--pf-warn)]" />
-                  Gasoil
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-[var(--pf-accent)]">
-                  <span className="w-2.5 h-2.5 rounded-[1px] bg-[var(--pf-accent)]" />
-                  Taller / Compras
-                </span>
-              </div>
-            </div>
 
-            <div className="h-48 flex items-end gap-1.5 sm:gap-2.5 pt-9 border-b border-[var(--pf-border)] pb-0">
-              {analytics.monthlyRows.map((row) => {
-                const totalPct =
-                  row.total === 0
-                    ? 3
-                    : Math.max(12, Math.round((row.total / analytics.maxMonthSpent) * 100));
-                const fuelShare = row.total > 0 ? Math.round((row.fuel / row.total) * 100) : 0;
-                const maintShare = 100 - fuelShare;
-                const isHovered = hoveredSpendMonth === row.key;
-                return (
-                  <div
-                    key={row.key}
-                    onMouseEnter={() => setHoveredSpendMonth(row.key)}
-                    onMouseLeave={() => setHoveredSpendMonth(null)}
-                    onClick={() => setHoveredSpendMonth((prev) => (prev === row.key ? null : row.key))}
-                    className="relative flex-1 h-full flex flex-col items-center justify-end gap-1 min-w-0 cursor-pointer"
-                  >
-                    {isHovered && (
-                      <div
-                        style={{ boxShadow: 'var(--pf-shadow-tooltip)' }}
-                        className="absolute -top-8 z-20 whitespace-nowrap px-2 py-1 rounded-[3px] bg-[var(--pf-rail)] text-white font-mono-tech text-[10px] font-semibold pointer-events-none"
-                      >
-                        {row.label} · ${row.total.toLocaleString('es-AR')}
-                      </div>
-                    )}
-                    <span
-                      className={`font-mono-tech text-[9px] font-semibold truncate max-w-full ${
-                        row.total > 0 ? 'text-[var(--pf-ink-secondary)]' : 'text-transparent'
-                      }`}
+              <div className="h-40 2xl:h-52 flex items-end gap-1.5 sm:gap-2 pt-8 border-b border-[var(--pf-border)] pb-0">
+                {analytics.monthlyRows.map((row) => {
+                  const totalPct =
+                    row.total === 0
+                      ? 3
+                      : Math.max(12, Math.round((row.total / analytics.maxMonthSpent) * 100));
+                  const fuelShare = row.total > 0 ? Math.round((row.fuel / row.total) * 100) : 0;
+                  const maintShare = 100 - fuelShare;
+                  const isHovered = hoveredSpendMonth === row.key;
+                  return (
+                    <div
+                      key={row.key}
+                      onMouseEnter={() => setHoveredSpendMonth(row.key)}
+                      onMouseLeave={() => setHoveredSpendMonth(null)}
+                      onClick={() => setHoveredSpendMonth((prev) => (prev === row.key ? null : row.key))}
+                      className="relative flex-1 h-full flex flex-col items-center justify-end gap-1 min-w-0 cursor-pointer"
                     >
-                      {row.total > 0 ? formatMoneyShort(row.total) : '0'}
-                    </span>
-                    <div className="w-full h-full flex items-end bg-[var(--pf-inset-subtle)]">
-                      <div
-                        style={{ height: `${totalPct}%` }}
-                        className="w-full overflow-hidden flex flex-col justify-end bg-[var(--pf-border)] transition-all duration-200"
+                      {isHovered && (
+                        <div
+                          style={{ boxShadow: 'var(--pf-shadow-tooltip)' }}
+                          className="absolute -top-8 z-20 whitespace-nowrap px-2 py-1 rounded-[3px] bg-[var(--pf-rail)] text-white font-mono-tech text-[11px] font-medium pointer-events-none"
+                        >
+                          {row.label} · ${row.total.toLocaleString('es-AR')}
+                        </div>
+                      )}
+                      <span
+                        className={`font-mono-tech text-[11px] font-medium truncate max-w-full ${
+                          row.total > 0 ? 'text-[var(--pf-ink-secondary)]' : 'text-transparent'
+                        }`}
                       >
-                        {row.total > 0 && (
-                          <>
-                            {maintShare > 0 && (
-                              <div
-                                className="w-full bg-[var(--pf-accent)]"
-                                style={{ height: `${maintShare}%` }}
-                              />
-                            )}
-                            {fuelShare > 0 && (
-                              <div
-                                className="w-full bg-[var(--pf-warn)]"
-                                style={{ height: `${fuelShare}%` }}
-                              />
-                            )}
-                          </>
-                        )}
+                        {row.total > 0 ? formatMoneyShort(row.total) : '0'}
+                      </span>
+                      <div className="w-full h-full flex items-end bg-[var(--pf-inset-subtle)]">
+                        <div
+                          style={{ height: `${totalPct}%` }}
+                          className="w-full overflow-hidden flex flex-col justify-end bg-[var(--pf-border)] transition-all duration-200"
+                        >
+                          {row.total > 0 && (
+                            <>
+                              {maintShare > 0 && (
+                                <div
+                                  className="w-full bg-[var(--pf-accent)]"
+                                  style={{ height: `${maintShare}%` }}
+                                />
+                              )}
+                              {fuelShare > 0 && (
+                                <div
+                                  className="w-full bg-[var(--pf-warn)]"
+                                  style={{ height: `${fuelShare}%` }}
+                                />
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+              <div className="flex gap-1.5 sm:gap-2">
+                {analytics.monthlyRows.map((row) => (
+                  <div
+                    key={row.key}
+                    className="flex-1 text-center font-mono-tech text-[11px] text-[var(--pf-ink-muted)] truncate"
+                  >
+                    {row.label}
                   </div>
-                );
-              })}
+                ))}
+              </div>
             </div>
-            <div className="flex gap-1.5 sm:gap-2.5">
-              {analytics.monthlyRows.map((row) => (
-                <div
-                  key={row.key}
-                  className="flex-1 text-center font-mono-tech text-[9px] sm:text-[10px] text-[var(--pf-ink-muted)] truncate"
-                >
-                  {row.label}
-                </div>
-              ))}
-            </div>
-          </div>
 
-          {/* Open-Canvas 2-Column Editorial Rankings (No outer boxes!) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <section className="space-y-3">
-              <SectionHeader
-                eyebrow="Unidades"
-                title="Ranking de Patentes"
-                icon={<Truck className="w-3 h-3 text-[var(--pf-accent)]" />}
-                meta="Gasto · OTs · Incidentes"
-              />
-              {analytics.topPlates.length === 0 ? (
-                <p className="text-xs text-[var(--pf-ink-muted)] py-6 text-center">
-                  Cuando cargues OTs o Incidentes vas a ver acá qué unidades demandan más gasto.
-                </p>
-              ) : (
-                <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
-                  {analytics.topPlates.map((row) => {
-                    const maxVal = Math.max(
-                      1,
-                      analytics.topPlates[0].spent || analytics.topPlates[0].otCount
-                    );
-                    const pct =
-                      analytics.topPlates[0].spent > 0
-                        ? Math.max(4, Math.round((row.spent / maxVal) * 100))
-                        : Math.max(8, Math.round((row.otCount / maxVal) * 100));
-                    return (
-                      <div key={row.plate} className="py-3 space-y-1.5">
-                        <div className="flex items-center justify-between text-xs gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="font-mono-tech font-bold text-[var(--pf-ink)]">
-                              {row.plate}
-                            </span>
-                            <CompanyMarker company={row.company} />
-                            <span className="font-mono-tech text-[10px] text-[var(--pf-ink-muted)]">
-                              {row.otCount} OT · {row.incidentCount} inc.
+            {/* Open-Canvas 2-Column Editorial Rankings */}
+            <div className="2xl:col-span-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+              <section className="space-y-2.5">
+                <SectionHeader
+                  eyebrow="Unidades"
+                  title="Ranking de Patentes"
+                  meta="Gasto · OTs · Inc."
+                />
+                {analytics.topPlates.length === 0 ? (
+                  <p className="text-xs text-[var(--pf-ink-muted)] py-6 text-center">
+                    Cuando cargues OTs o Incidentes vas a ver acá qué unidades demandan más gasto.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
+                    {analytics.topPlates.map((row) => {
+                      const maxVal = Math.max(
+                        1,
+                        analytics.topPlates[0].spent || analytics.topPlates[0].otCount
+                      );
+                      const pct =
+                        analytics.topPlates[0].spent > 0
+                          ? Math.max(4, Math.round((row.spent / maxVal) * 100))
+                          : Math.max(8, Math.round((row.otCount / maxVal) * 100));
+                      return (
+                        <div key={row.plate} className="py-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono-tech font-bold text-[var(--pf-ink)]">
+                                {row.plate}
+                              </span>
+                              <CompanyMarker company={row.company} />
+                              <span className="font-mono-tech text-xs text-[var(--pf-ink-muted)]">
+                                {row.otCount} OT · {row.incidentCount} inc.
+                              </span>
+                            </div>
+                            <span className="font-mono-tech font-semibold text-[var(--pf-ink)] shrink-0">
+                              ${row.spent.toLocaleString('es-AR')}
                             </span>
                           </div>
-                          <span className="font-mono-tech font-semibold text-[var(--pf-ink)] shrink-0">
-                            ${row.spent.toLocaleString('es-AR')}
-                          </span>
+                          <ProgressBar percent={pct} tone="ink" size="xs" />
                         </div>
-                        <ProgressBar percent={pct} tone="ink" size="xs" />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
 
-            <section className="space-y-3">
-              <SectionHeader
-                eyebrow="Talleres y Estaciones"
-                title="Gasto por Proveedor"
-                icon={<CheckCircle2 className="w-3 h-3 text-[var(--pf-ok)]" />}
-                meta="Acumulado facturado"
-              />
-              {analytics.topProviders.length === 0 ? (
-                <p className="text-xs text-[var(--pf-ink-muted)] py-6 text-center">
-                  Sin datos de proveedores todavía.
-                </p>
-              ) : (
-                <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
-                  {analytics.topProviders.map((row) => {
-                    const maxVal = Math.max(
-                      1,
-                      analytics.topProviders[0].spent || analytics.topProviders[0].otCount
-                    );
-                    const pct =
-                      analytics.topProviders[0].spent > 0
-                        ? Math.max(4, Math.round((row.spent / maxVal) * 100))
-                        : Math.max(8, Math.round((row.otCount / maxVal) * 100));
-                    return (
-                      <div key={row.name} className="py-3 space-y-1.5">
-                        <div className="flex items-center justify-between text-xs gap-2">
-                          <div className="min-w-0 truncate">
-                            <span className="font-semibold text-[var(--pf-ink)]">{row.name}</span>{' '}
-                            <span className="font-mono-tech text-[10px] text-[var(--pf-ink-muted)]">
-                              ({row.otCount} OT)
+              <section className="space-y-2.5">
+                <SectionHeader
+                  eyebrow="Talleres y Estaciones"
+                  title="Gasto por Proveedor"
+                  meta="Acumulado"
+                />
+                {analytics.topProviders.length === 0 ? (
+                  <p className="text-xs text-[var(--pf-ink-muted)] py-6 text-center">
+                    Sin datos de proveedores todavía.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
+                    {analytics.topProviders.map((row) => {
+                      const maxVal = Math.max(
+                        1,
+                        analytics.topProviders[0].spent || analytics.topProviders[0].otCount
+                      );
+                      const pct =
+                        analytics.topProviders[0].spent > 0
+                          ? Math.max(4, Math.round((row.spent / maxVal) * 100))
+                          : Math.max(8, Math.round((row.otCount / maxVal) * 100));
+                      return (
+                        <div key={row.name} className="py-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <div className="min-w-0 truncate">
+                              <span className="font-semibold text-[var(--pf-ink)]">{row.name}</span>{' '}
+                              <span className="font-mono-tech text-xs text-[var(--pf-ink-muted)]">
+                                ({row.otCount} OT)
+                              </span>
+                            </div>
+                            <span className="font-mono-tech font-semibold text-[var(--pf-ok)] shrink-0">
+                              ${row.spent.toLocaleString('es-AR')}
                             </span>
                           </div>
-                          <span className="font-mono-tech font-semibold text-[var(--pf-ok)] shrink-0">
-                            ${row.spent.toLocaleString('es-AR')}
-                          </span>
+                          <ProgressBar percent={pct} tone="accent" size="xs" />
                         </div>
-                        <ProgressBar percent={pct} tone="accent" size="xs" />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
           </div>
         </div>
       )}
@@ -1383,6 +1486,27 @@ export function ReportsIncidentsTab({
             </ModalFooter>
           </form>
         </Modal>
+      )}
+
+      {confirmDeleteInc && (
+        <ConfirmDialog
+          tone="danger"
+          title={`Eliminar incidente #${confirmDeleteInc.incident_number}`}
+          description={
+            <>
+              Se eliminará el incidente{' '}
+              <strong className="font-mono-tech text-[var(--pf-ink)]">
+                #{confirmDeleteInc.incident_number}
+              </strong>{' '}
+              de la unidad <span className="font-mono-tech">{confirmDeleteInc.vehicle_plate}</span> ({confirmDeleteInc.title}).
+            </>
+          }
+          consequence="Esta acción es irreversible y también eliminará la foto adjunta si existía."
+          confirmLabel="Eliminar incidente"
+          busy={deletingInc}
+          onConfirm={handleConfirmDeleteIncident}
+          onCancel={() => setConfirmDeleteInc(null)}
+        />
       )}
     </div>
   );

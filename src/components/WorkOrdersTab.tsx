@@ -37,6 +37,7 @@ import {
   Button,
   ChoiceOption,
   CompanyMarker,
+  ConfirmDialog,
   EmptyState,
   Field,
   FileDropzone,
@@ -158,6 +159,11 @@ export function WorkOrdersTab({
   const [qrResult, setQrResult] = useState<AfipQrData | null>(null);
   const [qrNotice, setQrNotice] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [provError, setProvError] = useState<string | null>(null);
+  const [confirmDeleteOt, setConfirmDeleteOt] = useState<WorkOrder | null>(null);
+  const [confirmDeleteProv, setConfirmDeleteProv] = useState<OtProvider | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   // Provider Catalog modal state
   const [showProvModal, setShowProvModal] = useState(false);
@@ -488,9 +494,10 @@ export function WorkOrdersTab({
 
   async function openCloudFile(path: string | null) {
     if (!path) return;
+    setActionError(null);
     const url = await getSignedWorkOrderUrl(path);
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
-    else alert('No se pudo abrir el archivo de la nube.');
+    else setActionError('No se pudo abrir el archivo en la nube. Intentá nuevamente en unos segundos.');
   }
 
   async function shareWorkOrderPdf(ot: WorkOrder, prebuiltBlob?: Blob, prebuiltFilename?: string) {
@@ -646,19 +653,28 @@ export function WorkOrdersTab({
     }
   }
 
-  async function handleDeleteOt(ot: WorkOrder) {
-    if (!confirm(`¿Eliminar la OT N° ${ot.ot_number} (${companyLabel(ot.company)}) y su archivo en la nube?`)) return;
-    const filesToDelete = [ot.pdf_path, ot.invoice_file_path].filter((p): p is string => Boolean(p));
-    if (filesToDelete.length > 0) {
-      await supabase.storage.from('ordenes-trabajo').remove(filesToDelete);
+  async function handleConfirmDeleteOt() {
+    if (!confirmDeleteOt) return;
+    setDeletingBusy(true);
+    try {
+      const filesToDelete = [confirmDeleteOt.pdf_path, confirmDeleteOt.invoice_file_path].filter(
+        (p): p is string => Boolean(p)
+      );
+      if (filesToDelete.length > 0) {
+        await supabase.storage.from('ordenes-trabajo').remove(filesToDelete);
+      }
+      await supabase.from('work_orders').delete().eq('id', confirmDeleteOt.id);
+      setConfirmDeleteOt(null);
+      await onReload();
+    } finally {
+      setDeletingBusy(false);
     }
-    await supabase.from('work_orders').delete().eq('id', ot.id);
-    await onReload();
   }
 
   async function handleCreateProvider(e: FormEvent) {
     e.preventDefault();
     if (!provName.trim()) return;
+    setProvError(null);
     setSavingProv(true);
     try {
       const { error } = await supabase.from('ot_providers').insert({
@@ -668,7 +684,7 @@ export function WorkOrdersTab({
         address: provAddress.trim() || null,
       });
       if (error) {
-        alert(error.message);
+        setProvError(error.message);
         return;
       }
       setShowProvModal(false);
@@ -686,10 +702,16 @@ export function WorkOrdersTab({
     await onReload();
   }
 
-  async function handleDeleteProvider(p: OtProvider) {
-    if (!confirm(`¿Quitar al proveedor "${p.name}" del catálogo? (Las OTs viejas conservan su nombre).`)) return;
-    await supabase.from('ot_providers').delete().eq('id', p.id);
-    await onReload();
+  async function handleConfirmDeleteProvider() {
+    if (!confirmDeleteProv) return;
+    setDeletingBusy(true);
+    try {
+      await supabase.from('ot_providers').delete().eq('id', confirmDeleteProv.id);
+      setConfirmDeleteProv(null);
+      await onReload();
+    } finally {
+      setDeletingBusy(false);
+    }
   }
 
   // Filter work orders
@@ -712,15 +734,23 @@ export function WorkOrdersTab({
     });
   }, [workOrders, statusFilter, search]);
 
-  const pendingInvoiceCount = workOrders.filter(
+  const validOrders = workOrders.filter((w) => w.status !== 'ANULADA');
+  const pendingInvoiceCount = validOrders.filter(
     (w) => w.status === 'EMITIDA' || w.status === 'EN_CURSO'
   ).length;
-  const invoicedTotal = workOrders
+  const invoicedCount = validOrders.filter((w) => w.status === 'FACTURADA').length;
+  const invoicedPct =
+    validOrders.length > 0 ? Math.round((invoicedCount / validOrders.length) * 100) : 0;
+  const invoicedTotal = validOrders
     .filter((w) => w.status === 'FACTURADA' && w.final_amount)
     .reduce((acc, w) => acc + Number(w.final_amount || 0), 0);
+  const authorizedFuelLiters = validOrders.reduce(
+    (acc, w) => acc + Number(w.fuel_liters || 0),
+    0
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         eyebrow="Mantenimiento · Compras · Combustible"
         title="Órdenes de Trabajo y Gasoil"
@@ -767,7 +797,7 @@ export function WorkOrdersTab({
       />
 
       {subTab === 'orders' ? (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {createdBanner && (
             <AlertBanner
               tone="ok"
@@ -808,14 +838,40 @@ export function WorkOrdersTab({
             </AlertBanner>
           )}
 
-          {/* Open-Canvas 3-Column Financial Ticker */}
-          <MetricStrip columns={3}>
-            <MetricCell label="Total Emitidas" value={workOrders.length} />
-            <MetricCell label="Pend. Factura" value={pendingInvoiceCount} tone="warn" />
+          {actionError && (
+            <AlertBanner tone="danger" onDismiss={() => setActionError(null)}>
+              {actionError}
+            </AlertBanner>
+          )}
+
+          {/* Enriched 4-Column Financial Operations Ticker */}
+          <MetricStrip columns={4}>
             <MetricCell
-              label="Total Facturado"
+              label="Total facturado"
               value={`$${invoicedTotal.toLocaleString('es-AR')}`}
+              caption={`${invoicedCount}/${validOrders.length} OTs facturadas (${invoicedPct}%)`}
               tone="ok"
+              onClick={() => setStatusFilter('FACTURADA')}
+            />
+            <MetricCell
+              label="Pendientes de factura"
+              value={pendingInvoiceCount}
+              caption="Órdenes emitidas o en curso"
+              tone="warn"
+              onClick={() => setStatusFilter('EMITIDA')}
+            />
+            <MetricCell
+              label="Gasoil autorizado"
+              value={`${authorizedFuelLiters.toLocaleString('es-AR')} L`}
+              caption="Filtrar órdenes de combustible"
+              tone="accent"
+              onClick={() => setStatusFilter('COMBUSTIBLE')}
+            />
+            <MetricCell
+              label="Órdenes registradas"
+              value={workOrders.length}
+              caption="Ver historial completo"
+              onClick={() => setStatusFilter('ALL')}
             />
           </MetricStrip>
 
@@ -825,7 +881,7 @@ export function WorkOrdersTab({
               value={search}
               onChange={setSearch}
               placeholder="Buscar por N° OT, patente, chofer, proveedor o tarea..."
-              className="flex-1 max-w-md"
+              className="flex-1 max-w-lg"
             />
 
             <div className="flex items-center overflow-x-auto pb-1 lg:pb-0">
@@ -844,193 +900,251 @@ export function WorkOrdersTab({
             </div>
           </div>
 
-          {/* Work Orders Financial Register */}
+          {/* Work Orders Desktop 12-Column Ledger */}
           {filteredOrders.length === 0 ? (
             <EmptyState
               icon={<Wrench className="w-7 h-7" />}
-              title="Todavía no hay Órdenes de Trabajo cargadas"
+              title={
+                statusFilter !== 'ALL' || search.trim()
+                  ? 'No hay órdenes que coincidan con esos filtros'
+                  : 'Todavía no hay Órdenes de Trabajo cargadas'
+              }
               description={
-                <>
-                  Usá <strong>Nueva OT</strong> o <strong>OT Gasoil</strong> para emitir la N° 809 (Interprovincial) o N° 144 (Otapeya).
-                </>
+                statusFilter !== 'ALL' || search.trim() ? (
+                  'Probá limpiar la búsqueda o cambiar el estado seleccionado.'
+                ) : (
+                  <>
+                    Usá <strong>Nueva OT</strong> o <strong>OT Gasoil</strong> para emitir la N° 809 (Interprovincial) o N° 144 (Otapeya).
+                  </>
+                )
+              }
+              action={
+                statusFilter !== 'ALL' || search.trim() ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('ALL');
+                    }}
+                  >
+                    Limpiar filtros
+                  </Button>
+                ) : undefined
               }
             />
           ) : (
-            <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] divide-y divide-[var(--pf-divider)]">
-              {filteredOrders.map((ot) => {
-                const isFuel = ot.ot_type === 'GASOIL';
-                return (
-                  <div
-                    key={ot.id}
-                    className={`p-4 hover:bg-[var(--pf-surface-hover)] transition border-l-[3px] ${
-                      isFuel ? 'border-l-[var(--pf-warn)]' : 'border-l-[var(--pf-ink)]'
-                    } space-y-3`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span
-                            className={`font-mono-tech font-bold text-sm ${
-                              isFuel ? 'text-[var(--pf-warn)]' : 'text-[var(--pf-ink)]'
-                            }`}
-                          >
-                            {isFuel ? `OT GASOIL #${ot.ot_number}` : `OT #${ot.ot_number}`}
-                          </span>
+            <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] overflow-hidden">
+              <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-4 py-2.5 bg-[var(--pf-inset-subtle)] border-b border-[var(--pf-border)] pf-col-header">
+                <div className="col-span-2">OT / Empresa</div>
+                <div className="col-span-2">Proveedor / Rubro</div>
+                <div className="col-span-2">Unidad / Chofer</div>
+                <div className="col-span-3">Detalle / Facturación</div>
+                <div className="col-span-1">Estado</div>
+                <div className="col-span-2 text-right">Acciones</div>
+              </div>
+
+              <div className="divide-y divide-[var(--pf-divider)]">
+                {filteredOrders.map((ot) => {
+                  const isFuel = ot.ot_type === 'GASOIL';
+                  return (
+                    <div
+                      key={ot.id}
+                      className="pf-ledger-row px-4 py-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:gap-3 items-center"
+                    >
+                      {/* Col 1-2: OT Number, Date, Company */}
+                      <div className="lg:col-span-2 flex items-start justify-between lg:block gap-2 min-w-0">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className={`font-mono-tech font-semibold text-[13px] ${
+                                isFuel ? 'text-[var(--pf-warn)]' : 'text-[var(--pf-ink)]'
+                              }`}
+                            >
+                              {isFuel ? `GASOIL #${ot.ot_number}` : `OT #${ot.ot_number}`}
+                            </span>
+                            <span className="font-mono-tech text-xs text-[var(--pf-ink-muted)]">
+                              {formatDateAr(ot.issue_date)}
+                            </span>
+                          </div>
                           <CompanyMarker company={ot.company} />
-                          <MetaTag>{ot.category}</MetaTag>
-                          <span className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)]">
-                            {formatDateAr(ot.issue_date)}
-                          </span>
                         </div>
-                        <p className="text-sm font-semibold text-[var(--pf-ink)] mt-1">
+                        <div className="lg:hidden">
+                          <StatusBadge tone={otStatusTone(ot.status)}>
+                            {ot.status.replace('_', ' ')}
+                          </StatusBadge>
+                        </div>
+                      </div>
+
+                      {/* Col 3-4: Provider & Category */}
+                      <div className="lg:col-span-2 min-w-0 space-y-1">
+                        <p
+                          className="text-[13px] font-semibold text-[var(--pf-ink)] truncate"
+                          title={ot.provider_name}
+                        >
                           {ot.provider_name}
                         </p>
+                        <MetaTag>{ot.category}</MetaTag>
                       </div>
-                      <StatusBadge tone={otStatusTone(ot.status)}>
-                        {ot.status.replace('_', ' ')}
-                      </StatusBadge>
-                    </div>
 
-                    {/* Metadata Line */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--pf-ink-secondary)]">
-                      {ot.vehicle_plate && (
-                        <span>
-                          <span className="text-[var(--pf-ink-muted)]">Unidad:</span>{' '}
-                          <strong className="font-mono-tech text-[var(--pf-ink)]">
-                            {ot.vehicle_plate}
-                          </strong>
-                        </span>
-                      )}
-                      {ot.semi_plate && (
-                        <span>
-                          <span className="text-[var(--pf-ink-muted)]">Semi:</span>{' '}
-                          <strong className="font-mono-tech text-[var(--pf-ink)]">
-                            {ot.semi_plate}
-                          </strong>
-                        </span>
-                      )}
-                      {ot.driver_name && (
-                        <span>
-                          <span className="text-[var(--pf-ink-muted)]">Chofer:</span>{' '}
-                          <strong className="font-medium text-[var(--pf-ink)]">
+                      {/* Col 5-6: Vehicle, Semi, Driver */}
+                      <div className="lg:col-span-2 min-w-0 space-y-0.5 text-[13px]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {ot.vehicle_plate ? (
+                            <span className="font-mono-tech font-semibold text-[var(--pf-ink)]">
+                              {ot.vehicle_plate}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-[var(--pf-ink-muted)]">Sin unidad</span>
+                          )}
+                          {ot.semi_plate && (
+                            <span className="font-mono-tech text-xs text-[var(--pf-ink-muted)]">
+                              + {ot.semi_plate}
+                            </span>
+                          )}
+                        </div>
+                        {ot.driver_name && (
+                          <p className="text-xs text-[var(--pf-ink-secondary)] truncate">
                             {ot.driver_name}
-                          </strong>
-                        </span>
-                      )}
-                      {ot.fuel_liters && (
-                        <span className="font-mono-tech font-semibold text-[var(--pf-warn)]">
-                          {ot.fuel_liters} Lts Gasoil
-                        </span>
-                      )}
-                      {ot.final_amount && (
-                        <span className="font-mono-tech font-semibold text-[var(--pf-ok)]">
-                          ${Number(ot.final_amount).toLocaleString('es-AR')}
-                          {ot.invoice_number ? ` · Fact. ${ot.invoice_number}` : ''}
-                        </span>
-                      )}
-                    </div>
+                          </p>
+                        )}
+                      </div>
 
-                    <p className="text-xs text-[var(--pf-ink-secondary)] bg-[var(--pf-inset-subtle)] border-l-2 border-[var(--pf-border-strong)] px-3 py-2 whitespace-pre-line">
-                      {ot.tasks}
-                    </p>
+                      {/* Col 7-9: Task Summary + Liters / Invoice Amount */}
+                      <div className="lg:col-span-3 min-w-0 space-y-1">
+                        <p
+                          className="text-[13px] text-[var(--pf-ink-secondary)] line-clamp-2 leading-snug"
+                          title={ot.tasks}
+                        >
+                          {ot.tasks}
+                        </p>
+                        <div className="flex items-center gap-2.5 flex-wrap text-xs">
+                          {ot.fuel_liters && (
+                            <span className="font-mono-tech font-semibold text-[var(--pf-warn)]">
+                              {ot.fuel_liters} Lts Gasoil
+                            </span>
+                          )}
+                          {ot.final_amount && (
+                            <span className="font-mono-tech font-semibold text-[var(--pf-ok)]">
+                              ${Number(ot.final_amount).toLocaleString('es-AR')}
+                              {ot.invoice_number ? ` · Fact. ${ot.invoice_number}` : ''}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-                    {/* Action Bar: Disciplined Secondary / Tertiary / Danger-Ghost Weights */}
-                    <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
-                      <div className="flex items-center gap-1 flex-wrap">
-                        {ot.pdf_path && (
-                          <>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => openCloudFile(ot.pdf_path)}
-                            >
-                              <FileText className="w-3.5 h-3.5 text-[var(--pf-info)]" />
-                              Ver PDF
-                            </Button>
-                            <Button
+                      {/* Col 10: Status (Desktop) */}
+                      <div className="hidden lg:flex lg:col-span-1 items-center">
+                        <StatusBadge tone={otStatusTone(ot.status)} showDot={false}>
+                          {ot.status.replace('_', ' ')}
+                        </StatusBadge>
+                      </div>
+
+                      {/* Col 11-12: Compact Action Cluster */}
+                      <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-1 flex-wrap">
+                        <div className="flex items-center gap-1">
+                          {ot.pdf_path && (
+                            <>
+                              <IconButton
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => openCloudFile(ot.pdf_path)}
+                                title="Ver PDF oficial"
+                              >
+                                <FileText className="w-3.5 h-3.5 text-[var(--pf-info)]" />
+                              </IconButton>
+                              <IconButton
+                                variant="tertiary"
+                                size="sm"
+                                onClick={() => shareWorkOrderPdf(ot)}
+                                title="Compartir PDF por WhatsApp"
+                              >
+                                <Share2 className="w-3.5 h-3.5 text-[var(--pf-ok)]" />
+                              </IconButton>
+                            </>
+                          )}
+                          {ot.invoice_file_path && (
+                            <IconButton
                               variant="tertiary"
                               size="sm"
-                              onClick={() => shareWorkOrderPdf(ot)}
+                              onClick={() => openCloudFile(ot.invoice_file_path)}
+                              title="Ver factura adjunta"
                             >
-                              <Share2 className="w-3.5 h-3.5 text-[var(--pf-ok)]" />
-                              WhatsApp
-                            </Button>
-                          </>
-                        )}
-                        {ot.invoice_file_path && (
-                          <Button
-                            variant="tertiary"
-                            size="sm"
-                            onClick={() => openCloudFile(ot.invoice_file_path)}
-                          >
-                            <FileCheck2 className="w-3.5 h-3.5 text-[var(--pf-accent)]" />
-                            Ver Factura
-                          </Button>
-                        )}
-                      </div>
+                              <FileCheck2 className="w-3.5 h-3.5 text-[var(--pf-accent)]" />
+                            </IconButton>
+                          )}
+                        </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <Button variant="secondary" size="sm" onClick={() => openEditModal(ot)}>
-                          <Receipt className="w-3.5 h-3.5" />
-                          Estado / Factura
-                        </Button>
-                        <IconButton
-                          variant="danger-ghost"
-                          size="sm"
-                          onClick={() => handleDeleteOt(ot)}
-                          title="Eliminar OT"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </IconButton>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openEditModal(ot)}
+                            title="Cambiar estado, cargar factura o escanear QR ARCA"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>Estado / Fact.</span>
+                          </Button>
+                          <IconButton
+                            variant="danger-ghost"
+                            size="sm"
+                            onClick={() => setConfirmDeleteOt(ot)}
+                            title="Eliminar OT"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </IconButton>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
       ) : (
-        /* Providers Catalog — Open Hairline List */
-        <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
+        /* Providers Catalog — Compact Multi-Column Directory Grid (2-col on 1366/1440, 3-col on 1920) */
+        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-x-6 border-b border-[var(--pf-border)]">
           {providers
             .slice()
             .sort((a, b) => a.name.localeCompare(b.name))
             .map((p) => (
               <div
                 key={p.id}
-                className={`px-2 py-3 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition ${
+                className={`px-2 py-2.5 border-t border-[var(--pf-divider)] flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition ${
                   !p.is_active ? 'opacity-45' : ''
                 }`}
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-semibold text-sm text-[var(--pf-ink)]">{p.name}</p>
+                    <p className="font-semibold text-xs sm:text-[13px] text-[var(--pf-ink)] truncate">
+                      {p.name}
+                    </p>
                     <MetaTag>{p.category}</MetaTag>
                   </div>
                   {(p.phone || p.address) && (
-                    <p className="text-xs text-[var(--pf-ink-muted)] mt-0.5">
+                    <p className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5 truncate">
                       {[p.phone, p.address].filter(Boolean).join(' · ')}
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleToggleProvider(p)}
                     className="cursor-pointer"
                   >
-                    <StatusBadge tone={p.is_active ? 'ok' : 'neutral'}>
+                    <StatusBadge tone={p.is_active ? 'ok' : 'neutral'} showDot={false}>
                       {p.is_active ? 'Activo' : 'Inactivo'}
                     </StatusBadge>
                   </button>
                   <IconButton
                     variant="danger-ghost"
                     size="sm"
-                    onClick={() => handleDeleteProvider(p)}
+                    onClick={() => setConfirmDeleteProv(p)}
                     title="Eliminar proveedor"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </IconButton>
                 </div>
               </div>
@@ -1473,6 +1587,7 @@ export function WorkOrdersTab({
                 placeholder="Ej. Gomería Sur / Taller López"
               />
             </Field>
+            {provError && <AlertBanner tone="danger">{provError}</AlertBanner>}
             <Field label="Rubro principal">
               <SelectInput
                 value={provCat}
@@ -1514,6 +1629,40 @@ export function WorkOrdersTab({
             </ModalFooter>
           </form>
         </Modal>
+      )}
+
+      {confirmDeleteOt && (
+        <ConfirmDialog
+          tone="danger"
+          title={`Eliminar OT #${confirmDeleteOt.ot_number}`}
+          description={
+            <>
+              Se eliminará la{' '}
+              <strong className="font-mono-tech text-[var(--pf-ink)]">
+                OT #{confirmDeleteOt.ot_number}
+              </strong>{' '}
+              ({companyLabel(confirmDeleteOt.company)} · {confirmDeleteOt.provider_name}).
+            </>
+          }
+          consequence="Esta acción es irreversible y también eliminará el PDF oficial y la factura adjunta almacenados en la nube."
+          confirmLabel="Eliminar OT"
+          busy={deletingBusy}
+          onConfirm={handleConfirmDeleteOt}
+          onCancel={() => setConfirmDeleteOt(null)}
+        />
+      )}
+
+      {confirmDeleteProv && (
+        <ConfirmDialog
+          tone="warn"
+          title={`Quitar proveedor "${confirmDeleteProv.name}"`}
+          description="El proveedor dejará de aparecer en el selector rápido de nuevas Órdenes de Trabajo."
+          consequence="Las Órdenes de Trabajo ya emitidas conservarán el nombre de este proveedor en su historial."
+          confirmLabel="Quitar del catálogo"
+          busy={deletingBusy}
+          onConfirm={handleConfirmDeleteProvider}
+          onCancel={() => setConfirmDeleteProv(null)}
+        />
       )}
     </div>
   );

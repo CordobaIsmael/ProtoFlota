@@ -5,7 +5,6 @@ import {
   Plus,
   Radio,
   Save,
-  Settings2,
   Sliders,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -21,8 +20,6 @@ import {
   Button,
   Field,
   MetaTag,
-  MetricCell,
-  MetricStrip,
   Modal,
   ModalFooter,
   PageHeader,
@@ -185,7 +182,7 @@ export function SettingsGpsTab({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         eyebrow="Integraciones y Reglas de Negocio"
         title={subTab === 'gps' ? 'Telemetría GPS' : 'Matriz de Requisitos'}
@@ -215,200 +212,233 @@ export function SettingsGpsTab({
       />
 
       {subTab === 'gps' ? (
-        <div className="space-y-8">
-          <MetricStrip columns={3}>
-            <MetricCell
-              label="Megatrans"
-              value={megatransUnits.length}
-              caption="unidades mapeadas"
-              tone="accent"
-            />
-            <MetricCell
-              label="GlobalGPS"
-              value={globalGpsUnits.length}
-              caption="unidades mapeadas"
-              tone="info"
-            />
-            <MetricCell
-              label="Sin GPS"
-              value={noGpsUnits.length}
-              caption="semis / otros"
-            />
-          </MetricStrip>
-
-          {/* Level -1 Technical API Request Terminal */}
-          <div className="bg-[var(--pf-rail)] text-[#edf1f5] border border-[var(--pf-rail-border)] p-5 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[var(--pf-rail-border)] pb-3">
-              <div>
-                <p className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#e69422]">
-                  Integración Fase 2 · Sin costo de hardware
-                </p>
-                <h3 className="font-semibold text-sm text-white mt-0.5">
-                  Plantilla de solicitud técnica para Megatrans y GlobalGPS
-                </h3>
-                <p className="text-xs text-[#9eb0c0] mt-1">
-                  Enviá este pedido a soporte de cada proveedor para conectar la Edge Function y sincronizar posición y odómetro cada 5 minutos.
-                </p>
+        <div className="space-y-4">
+          {/* Compact Technical GPS Coverage Bar — replaces oversized KPI strip on config screen */}
+          {(() => {
+            const totalGpsFleet = megatransUnits.length + globalGpsUnits.length + noGpsUnits.length;
+            const coveredCount = megatransUnits.length + globalGpsUnits.length;
+            const coveragePct =
+              totalGpsFleet > 0 ? Math.round((coveredCount / totalGpsFleet) * 100) : 0;
+            return (
+              <div className="space-y-2">
+                <div className="h-1.5 w-full bg-[var(--pf-inset)] flex overflow-hidden">
+                  {totalGpsFleet > 0 && (
+                    <>
+                      <div
+                        style={{ width: `${(megatransUnits.length / totalGpsFleet) * 100}%` }}
+                        className="h-full bg-[var(--pf-brand)]"
+                      />
+                      <div
+                        style={{ width: `${(globalGpsUnits.length / totalGpsFleet) * 100}%` }}
+                        className="h-full bg-[var(--pf-accent)]"
+                      />
+                    </>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5 text-[var(--pf-ink-secondary)]">
+                      <span className="w-2 h-2 rounded-[1px] bg-[var(--pf-brand)]" />
+                      Megatrans:{' '}
+                      <strong className="font-mono-tech font-semibold text-[var(--pf-ink)]">
+                        {megatransUnits.length}
+                      </strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[var(--pf-ink-secondary)]">
+                      <span className="w-2 h-2 rounded-[1px] bg-[var(--pf-accent)]" />
+                      GlobalGPS:{' '}
+                      <strong className="font-mono-tech font-semibold text-[var(--pf-ink)]">
+                        {globalGpsUnits.length}
+                      </strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[var(--pf-ink-muted)]">
+                      <span className="w-2 h-2 rounded-[1px] bg-[var(--pf-border-strong)]" />
+                      Sin GPS (semis / otros):{' '}
+                      <span className="font-mono-tech font-medium">{noGpsUnits.length}</span>
+                    </span>
+                  </div>
+                  <span className="font-mono-tech text-xs font-medium text-[var(--pf-ink-secondary)]">
+                    Cobertura: {coveragePct}% ({coveredCount}/{totalGpsFleet})
+                  </span>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(PROVIDER_REQUEST_TEMPLATE);
-                  setCopiedPrompt(true);
-                  setTimeout(() => setCopiedPrompt(false), 2000);
-                }}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[4px] bg-[#e69422] hover:bg-[#f2a93b] text-[#0e151b] font-bold text-xs shrink-0 transition cursor-pointer"
-              >
-                {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedPrompt ? 'Mensaje copiado' : 'Copiar solicitud'}
-              </button>
-            </div>
-            <pre className="whitespace-pre-wrap font-mono-tech text-[11px] bg-[#141d26] border border-[var(--pf-rail-border)] rounded-[4px] p-3.5 text-[#d5dce2] leading-relaxed">
-              {PROVIDER_REQUEST_TEMPLATE}
-            </pre>
-          </div>
+            );
+          })()}
 
           {gpsError && <AlertBanner tone="danger">{gpsError}</AlertBanner>}
 
-          {/* Provider Config Workbench */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {gpsIntegrations.map((integ) => {
-              const draft = editingGps[integ.id] ?? {
-                url: integ.api_base_url ?? '',
-                interval: integ.sync_interval_minutes,
-                notes: integ.notes ?? '',
-              };
+          {/* 12-Column Desktop Split: Config + Mapped Inventory (7 cols) | Sticky API Terminal (5 cols) */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <div className="xl:col-span-7 space-y-5">
+              {/* Provider Config Workbench */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {gpsIntegrations.map((integ) => {
+                  const draft = editingGps[integ.id] ?? {
+                    url: integ.api_base_url ?? '',
+                    interval: integ.sync_interval_minutes,
+                    notes: integ.notes ?? '',
+                  };
 
-              return (
-                <div
-                  key={integ.id}
-                  className="bg-[var(--pf-surface)] border border-[var(--pf-border)] p-5 space-y-4"
-                >
-                  <div className="flex items-start justify-between gap-2 border-b border-[var(--pf-divider)] pb-3">
-                    <div className="space-y-1.5">
-                      <h4 className="font-bold text-[var(--pf-ink)] text-sm">
-                        {integ.display_name}
-                      </h4>
-                      <StatusBadge tone="warn">
-                        {integ.last_sync_status.replace(/_/g, ' ')}
-                      </StatusBadge>
+                  return (
+                    <div
+                      key={integ.id}
+                      className="bg-[var(--pf-surface)] border border-[var(--pf-border)] p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--pf-divider)] pb-2.5">
+                        <h4 className="font-semibold text-sm text-[var(--pf-ink)]">
+                          {integ.display_name}
+                        </h4>
+                        <StatusBadge tone="warn" showDot={false}>
+                          {integ.last_sync_status.replace(/_/g, ' ')}
+                        </StatusBadge>
+                      </div>
+
+                      <Field label="URL del Endpoint / WebService (HTTPS)">
+                        <TextInput
+                          type="url"
+                          mono
+                          value={draft.url}
+                          onChange={(e) =>
+                            setEditingGps((prev) => ({
+                              ...prev,
+                              [integ.id]: { ...draft, url: e.target.value },
+                            }))
+                          }
+                          placeholder="https://api.proveedor.com.ar/..."
+                        />
+                      </Field>
+
+                      <Field label="Intervalo de consulta (minutos)">
+                        <TextInput
+                          type="number"
+                          min={1}
+                          max={60}
+                          mono
+                          value={draft.interval}
+                          onChange={(e) =>
+                            setEditingGps((prev) => ({
+                              ...prev,
+                              [integ.id]: { ...draft, interval: Number(e.target.value) },
+                            }))
+                          }
+                        />
+                      </Field>
+
+                      <Field label="Notas técnicas / Ejecutivo (sin claves ni tokens)">
+                        <TextArea
+                          rows={2}
+                          value={draft.notes}
+                          onChange={(e) =>
+                            setEditingGps((prev) => ({
+                              ...prev,
+                              [integ.id]: { ...draft, notes: e.target.value },
+                            }))
+                          }
+                        />
+                      </Field>
+
+                      <Button
+                        variant="primary"
+                        size="md"
+                        fullWidth
+                        onClick={() => handleSaveGpsConfig(integ)}
+                        disabled={savingGpsId === integ.id}
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        {savingGpsId === integ.id ? 'Guardando...' : 'Guardar Configuración'}
+                      </Button>
                     </div>
-                    <Radio className="w-4 h-4 text-[var(--pf-accent)]" />
-                  </div>
+                  );
+                })}
+              </div>
 
-                  <Field label="URL del Endpoint / WebService (HTTPS)">
-                    <TextInput
-                      type="url"
-                      mono
-                      value={draft.url}
-                      onChange={(e) =>
-                        setEditingGps((prev) => ({
-                          ...prev,
-                          [integ.id]: { ...draft, url: e.target.value },
-                        }))
-                      }
-                      placeholder="https://api.proveedor.com.ar/..."
-                    />
-                  </Field>
-
-                  <Field label="Intervalo de consulta (minutos)">
-                    <TextInput
-                      type="number"
-                      min={1}
-                      max={60}
-                      mono
-                      value={draft.interval}
-                      onChange={(e) =>
-                        setEditingGps((prev) => ({
-                          ...prev,
-                          [integ.id]: { ...draft, interval: Number(e.target.value) },
-                        }))
-                      }
-                    />
-                  </Field>
-
-                  <Field label="Notas técnicas / Ejecutivo (sin claves ni tokens)">
-                    <TextArea
-                      rows={2}
-                      value={draft.notes}
-                      onChange={(e) =>
-                        setEditingGps((prev) => ({
-                          ...prev,
-                          [integ.id]: { ...draft, notes: e.target.value },
-                        }))
-                      }
-                    />
-                  </Field>
-
-                  <Button
-                    variant="primary"
-                    size="md"
-                    fullWidth
-                    onClick={() => handleSaveGpsConfig(integ)}
-                    disabled={savingGpsId === integ.id}
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    {savingGpsId === integ.id ? 'Guardando...' : 'Guardar Configuración'}
-                  </Button>
+              {/* Open Hairline Mapped Units — 2-Column Compact Inventory */}
+              <section className="space-y-2.5">
+                <SectionHeader
+                  eyebrow="Inventario de Equipos"
+                  title="Mapeo Actual de Equipos GPS por Unidad"
+                  meta="Proveedor · ID"
+                />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 border-b border-[var(--pf-border)]">
+                  {vehicles
+                    .filter((v) => v.status !== 'BAJA' && v.gps_provider !== 'NINGUNO')
+                    .map((v) => (
+                      <div
+                        key={v.id}
+                        className="py-2 px-1 border-t border-[var(--pf-divider)] flex items-center justify-between text-xs gap-2 hover:bg-[var(--pf-surface)] transition"
+                      >
+                        <div className="min-w-0 truncate">
+                          <span className="font-mono-tech font-bold text-[var(--pf-ink)]">
+                            {v.plate}
+                          </span>{' '}
+                          <span className="text-[var(--pf-ink-muted)]">
+                            ({v.internal_code || v.asset_type})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <MetaTag variant="outline">{v.gps_provider}</MetaTag>
+                          <span className="font-mono-tech text-[11px] text-[var(--pf-ink-secondary)] min-w-[64px] text-right">
+                            {v.gps_device_id || 'Sin ID'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Open Hairline Mapped Units Table */}
-          <section className="space-y-3">
-            <SectionHeader
-              eyebrow="Inventario de Equipos"
-              title="Mapeo Actual de Equipos GPS por Unidad"
-              meta="Proveedor · ID"
-            />
-            <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
-              {vehicles
-                .filter((v) => v.status !== 'BAJA' && v.gps_provider !== 'NINGUNO')
-                .map((v) => (
-                  <div
-                    key={v.id}
-                    className="py-2.5 px-1 flex items-center justify-between text-xs gap-2 hover:bg-[var(--pf-surface)] transition"
-                  >
-                    <div>
-                      <span className="font-mono-tech font-bold text-[var(--pf-ink)]">
-                        {v.plate}
-                      </span>{' '}
-                      <span className="text-[var(--pf-ink-muted)]">
-                        ({v.internal_code || v.asset_type})
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <MetaTag variant="outline">{v.gps_provider}</MetaTag>
-                      <span className="font-mono-tech text-[11px] text-[var(--pf-ink-secondary)] min-w-[72px] text-right">
-                        {v.gps_device_id || 'Sin ID'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+              </section>
             </div>
-          </section>
+
+            {/* Right Sticky 5 Columns: Level -1 Technical API Request Terminal */}
+            <aside className="xl:col-span-5 xl:sticky xl:top-[64px] bg-[var(--pf-rail)] text-[#edf1f5] border border-[var(--pf-rail-border)] p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3 border-b border-[var(--pf-rail-border)] pb-3">
+                <div className="min-w-0">
+                  <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#e69422]">
+                    Integración Fase 2 · Sin hardware
+                  </p>
+                  <h3 className="font-semibold text-sm text-white mt-0.5">
+                    Solicitud técnica (Megatrans / GlobalGPS)
+                  </h3>
+                  <p className="text-xs text-[#b7c5d3] mt-1 leading-relaxed">
+                    Enviá este pedido a soporte para conectar la Edge Function y sincronizar cada 5 minutos.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(PROVIDER_REQUEST_TEMPLATE);
+                    setCopiedPrompt(true);
+                    setTimeout(() => setCopiedPrompt(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[4px] bg-[#e69422] hover:bg-[#f2a93b] text-[#0e151b] font-bold text-xs shrink-0 transition cursor-pointer"
+                >
+                  {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedPrompt ? 'Copiado' : 'Copiar'}
+                </button>
+              </div>
+              <pre className="whitespace-pre-wrap font-mono-tech text-[11px] bg-[#141d26] border border-[var(--pf-rail-border)] rounded-[4px] p-3 text-[#d5dce2] leading-relaxed">
+                {PROVIDER_REQUEST_TEMPLATE}
+              </pre>
+            </aside>
+          </div>
         </div>
       ) : (
-        /* Configurable Requirements Matrix — Open 2-Column Editorial Specification */
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        /* Configurable Requirements Matrix — Compact 2-Column Editorial Specification */
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-5">
           {groupedReqs.map((group) => {
             const list = requirements
               .filter((r) => r.entity_type === group.type)
               .sort((a, b) => a.sort_order - b.sort_order);
 
             return (
-              <section key={group.type} className="space-y-3">
+              <section key={group.type} className="space-y-2.5">
                 <SectionHeader
                   title={group.title}
-                  icon={<Settings2 className="w-3.5 h-3.5 text-[var(--pf-accent)]" />}
                   meta={`${list.length} reglas`}
                 />
                 <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
                   {list.map((req) => (
                     <div
                       key={req.id}
-                      className={`py-3 px-1 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition ${
+                      className={`py-2 px-1 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition ${
                         !req.is_active ? 'opacity-45' : ''
                       }`}
                     >

@@ -40,10 +40,10 @@ export function SegmentedFilter<T extends string>({
             type="button"
             onClick={() => onChange(opt.value)}
             aria-pressed={active}
-            className={`h-8 px-2.5 rounded-[3px] text-xs font-semibold transition-colors duration-100 whitespace-nowrap cursor-pointer ${
+            className={`h-8 px-2.5 rounded-[3px] text-xs transition-colors duration-100 whitespace-nowrap cursor-pointer ${
               active
-                ? activeClass
-                : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] border border-transparent'
+                ? `${activeClass} font-semibold`
+                : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] border border-transparent font-medium'
             }`}
           >
             {opt.label}
@@ -87,16 +87,16 @@ export function TabBar<T extends string>({
             type="button"
             aria-selected={active}
             onClick={() => onChange(item.value)}
-            className={`relative pb-3 text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors duration-100 cursor-pointer ${
+            className={`relative pb-3 text-[13px] inline-flex items-center gap-2 whitespace-nowrap transition-colors duration-100 cursor-pointer ${
               active
-                ? 'text-[var(--pf-ink)]'
-                : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink-secondary)]'
+                ? 'text-[var(--pf-ink)] font-semibold'
+                : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink-secondary)] font-medium'
             }`}
           >
             {Icon && <Icon className="w-3.5 h-3.5" />}
             <span>{item.label}</span>
             {item.count !== undefined && (
-              <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[2px] bg-[var(--pf-inset)] text-[var(--pf-ink-secondary)]">
+              <span className="font-mono-tech text-[11px] font-medium px-1.5 py-0.5 rounded-[2px] bg-[var(--pf-inset)] text-[var(--pf-ink-secondary)]">
                 {item.count}
               </span>
             )}

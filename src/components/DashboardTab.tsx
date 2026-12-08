@@ -1,17 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
+  Check,
   Copy,
   FileStack,
-  Link2,
+  MessageCircle,
   Plus,
   Truck,
   Unlink,
-  UserPlus,
-  Check,
-  MessageCircle,
 } from 'lucide-react';
 import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
@@ -34,16 +29,17 @@ import type {
 import {
   AlertBanner,
   Button,
+  ConfirmDialog,
   EmptyState,
   Field,
   IconButton,
-  MetaTag,
   MetricCell,
   MetricStrip,
   Modal,
   ModalFooter,
   PageHeader,
   SectionHeader,
+  SegmentedFilter,
   SelectInput,
   StatusBadge,
   TextInput,
@@ -77,6 +73,9 @@ export function DashboardTab({
 }: DashboardTabProps) {
   const [showNewSet, setShowNewSet] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [radarFilter, setRadarFilter] = useState<'ALL' | 'BLOCKING' | 'WARNING'>('ALL');
+  const [pendingEndSet, setPendingEndSet] = useState<{ id: string; name: string } | null>(null);
+  const [endingSet, setEndingSet] = useState(false);
 
   // New Active Set modal state
   const [setName, setSetName] = useState('');
@@ -99,9 +98,13 @@ export function DashboardTab({
     driver: d,
     eval: evaluateDriver(d, requirements, documents),
   }));
-  const setEvals = currentSets.map((s) =>
-    evaluateActiveSet(s, vehicles, drivers, requirements, documents)
-  );
+  const aptitudeRank = { NO_APTO: 0, POR_VENCER: 1, APTO: 2 } as const;
+  const setEvals = currentSets
+    .map((s) => evaluateActiveSet(s, vehicles, drivers, requirements, documents))
+    .sort((a, b) => aptitudeRank[a.overall] - aptitudeRank[b.overall]);
+
+  const vehicleEvalMap = new Map(vehicleEvals.map((v) => [v.vehicle.id, v.eval]));
+  const driverEvalMap = new Map(driverEvals.map((d) => [d.driver.id, d.eval]));
 
   // Urgent alerts list
   interface UrgentAlert {
@@ -173,6 +176,17 @@ export function DashboardTab({
   const warningCount = urgentAlerts.filter((a) => a.status === 'POR_VENCER').length;
   const onboardingCount = activeDrivers.filter((d) => d.onboarding_status === 'EN_ALTA').length;
   const aptoVehiclesCount = vehicleEvals.filter((v) => v.eval.aptitude === 'APTO').length;
+  const fleetReadinessPct =
+    activeVehicles.length > 0
+      ? Math.round((aptoVehiclesCount / activeVehicles.length) * 100)
+      : 0;
+  const readySetsCount = setEvals.filter((s) => s.overall !== 'NO_APTO').length;
+  const blockedSetsCount = setEvals.filter((s) => s.overall === 'NO_APTO').length;
+  const visibleRadarAlerts = urgentAlerts.filter((a) => {
+    if (radarFilter === 'BLOCKING') return a.status !== 'POR_VENCER';
+    if (radarFilter === 'WARNING') return a.status === 'POR_VENCER';
+    return true;
+  });
 
   async function handleCreateSet(e: FormEvent) {
     e.preventDefault();
@@ -204,13 +218,19 @@ export function DashboardTab({
     }
   }
 
-  async function handleEndSet(setId: string) {
-    if (!confirm('¿Desenganchar este conjunto? Quedará guardado en el historial.')) return;
-    await supabase
-      .from('active_sets')
-      .update({ ended_at: new Date().toISOString() })
-      .eq('id', setId);
-    await onReload();
+  async function confirmEndSet() {
+    if (!pendingEndSet) return;
+    setEndingSet(true);
+    try {
+      await supabase
+        .from('active_sets')
+        .update({ ended_at: new Date().toISOString() })
+        .eq('id', pendingEndSet.id);
+      setPendingEndSet(null);
+      await onReload();
+    } finally {
+      setEndingSet(false);
+    }
   }
 
   function handleCopySetSummary(evalSet: ReturnType<typeof evaluateActiveSet>) {
@@ -240,7 +260,7 @@ export function DashboardTab({
   const semis = activeVehicles.filter((v) => v.asset_type === 'SEMI');
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       {/* Flush Editorial Page Header */}
       <PageHeader
         eyebrow="Control Operativo · Habilitación a Ruta"
@@ -261,52 +281,51 @@ export function DashboardTab({
         }
       />
 
-      {/* Open-Canvas 4-Column Telemetry Band (No enclosing card walls) */}
+      {/* Open-Canvas 4-Column Operational Telemetry Band — contextualized with readiness ratios */}
       <MetricStrip columns={4}>
         <MetricCell
-          label="Vencidos / Faltan"
+          label="Bloqueos activos"
           value={blockingCount}
-          caption="Ítems bloqueantes hoy"
+          caption={
+            blockedSetsCount > 0
+              ? `${blockedSetsCount} conjunto(s) frenado(s) hoy`
+              : 'Sin conjuntos bloqueados hoy'
+          }
           tone="danger"
-          icon={<AlertTriangle className="w-3.5 h-3.5" />}
           onClick={() => onJumpTab('fleet', 'NO_APTO')}
         />
         <MetricCell
-          label="Por Vencer"
+          label="Próximos vencimientos"
           value={warningCount}
-          caption="Alertas anticipadas"
+          caption="Dentro de ventana de aviso"
           tone="warn"
-          icon={<Clock className="w-3.5 h-3.5" />}
           onClick={() => onJumpTab('fleet', 'POR_VENCER')}
         />
         <MetricCell
-          label="Choferes En Alta"
+          label="Choferes en alta"
           value={onboardingCount}
-          caption="Pendientes de habilitar"
+          caption={`de ${activeDrivers.length} en nómina activa`}
           tone="info"
-          icon={<UserPlus className="w-3.5 h-3.5" />}
           onClick={() => onJumpTab('drivers', 'EN_ALTA')}
         />
         <MetricCell
-          label="Unidades Aptas"
-          value={aptoVehiclesCount}
-          denominator={activeVehicles.length}
-          caption="100% papeles al día"
+          label="Habilitación de flota"
+          value={`${fleetReadinessPct}%`}
+          denominator={`${aptoVehiclesCount}/${activeVehicles.length}`}
+          caption={`${readySetsCount}/${setEvals.length} conjuntos listos para ruta`}
           tone="ok"
-          icon={<CheckCircle2 className="w-3.5 h-3.5" />}
           onClick={() => onJumpTab('fleet', 'APTO')}
         />
       </MetricStrip>
 
-      {/* Asymmetric 12-Column Editorial Dispatch Workspace */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-        {/* Left 7 Columns: Structured Dispatch Units */}
-        <section className="xl:col-span-7 space-y-4">
+      {/* Asymmetric 12-Column Editorial Dispatch Workspace (Desktop-First: 1366 / 1440 / 1920) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 7 (1366/1440) -> 8 (1920) Columns: Structured Dispatch Units */}
+        <section className="lg:col-span-7 2xl:col-span-8 space-y-3.5">
           <SectionHeader
             eyebrow="Despacho Operativo"
             title="Conjuntos Activos — ¿Puede salir a ruta?"
-            icon={<Link2 className="w-3 h-3 text-[var(--pf-accent)]" />}
-            meta={`${setEvals.length} activo${setEvals.length === 1 ? '' : 's'}`}
+            meta={`${readySetsCount} listo${readySetsCount === 1 ? '' : 's'} · ${setEvals.length} total`}
           />
 
           {setEvals.length === 0 ? (
@@ -319,7 +338,11 @@ export function DashboardTab({
               }
             />
           ) : (
-            <div className="space-y-3">
+            <div
+              className={`grid grid-cols-1 ${
+                setEvals.length > 1 ? '2xl:grid-cols-2' : ''
+              } gap-3 items-start`}
+            >
               {setEvals.map((ev) => {
                 const railColor =
                   ev.overall === 'APTO'
@@ -334,15 +357,15 @@ export function DashboardTab({
                     className={`bg-[var(--pf-surface)] border border-[var(--pf-border)] border-l-[3px] ${railColor}`}
                   >
                     {/* Set Title Bar */}
-                    <div className="px-4 py-3 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-                        <h4 className="font-bold text-sm text-[var(--pf-ink)] tracking-tight">
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        <h4 className="font-semibold text-sm text-[var(--pf-ink)] tracking-tight truncate">
                           {ev.set.name}
                         </h4>
-                        <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--pf-ink-muted)]">
+                        <span className="text-xs text-[var(--pf-ink-muted)]">
                           {ev.set.operation_scope === 'LARGA_DISTANCIA'
-                            ? 'LARGA DISTANCIA'
-                            : 'DIST. LOCAL'}
+                            ? 'Larga distancia'
+                            : 'Dist. local'}
                         </span>
                       </div>
                       <StatusBadge tone={complianceStatusToTone(ev.overall)}>
@@ -354,91 +377,133 @@ export function DashboardTab({
                       </StatusBadge>
                     </div>
 
-                    {/* 3-Column Horizontal Coupling Schematic */}
+                    {/* 3-Column Horizontal Coupling Schematic — single dot signal instead of 3 nested badges */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--pf-divider)] border-y border-[var(--pf-divider)] bg-[var(--pf-inset-subtle)]">
                       <button
                         type="button"
                         onClick={() => ev.tractor && onNavigateVehicle(ev.tractor.id)}
-                        className="text-left px-4 py-2.5 hover:bg-[var(--pf-surface-hover)] transition cursor-pointer"
+                        className="text-left px-3 py-2 hover:bg-[var(--pf-surface-hover)] transition cursor-pointer min-w-0"
                       >
-                        <p className="font-mono-tech text-[9px] font-semibold text-[var(--pf-ink-faint)] uppercase tracking-[0.12em]">
-                          01 · Tractor / Unidad
-                        </p>
-                        <div className="flex items-center justify-between gap-2 mt-1">
-                          <span className="font-mono-tech text-xs font-bold text-[var(--pf-ink)] truncate">
-                            {ev.tractor ? ev.tractor.plate : 'Sin asignar'}
-                          </span>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p className="text-[11px] font-medium text-[var(--pf-ink-muted)]">
+                            01 · Tractor
+                          </p>
                           {ev.tractorEval && (
-                            <StatusBadge
-                              tone={complianceStatusToTone(ev.tractorEval.aptitude)}
-                              showDot={false}
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                                ev.tractorEval.aptitude === 'APTO'
+                                  ? 'text-[var(--pf-ok)]'
+                                  : ev.tractorEval.aptitude === 'POR_VENCER'
+                                    ? 'text-[var(--pf-warn)]'
+                                    : 'text-[var(--pf-danger)]'
+                              }`}
                             >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-[1px] ${
+                                  ev.tractorEval.aptitude === 'APTO'
+                                    ? 'bg-[var(--pf-ok)]'
+                                    : ev.tractorEval.aptitude === 'POR_VENCER'
+                                      ? 'bg-[var(--pf-warn)]'
+                                      : 'bg-[var(--pf-danger)]'
+                                }`}
+                              />
                               {statusLabel(ev.tractorEval.aptitude)}
-                            </StatusBadge>
+                            </span>
                           )}
                         </div>
+                        <p className="font-mono-tech text-[13px] font-semibold text-[var(--pf-ink)] truncate mt-0.5">
+                          {ev.tractor ? ev.tractor.plate : 'Sin asignar'}
+                        </p>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => ev.semi && onNavigateVehicle(ev.semi.id)}
                         disabled={!ev.semi}
-                        className="text-left px-4 py-2.5 hover:bg-[var(--pf-surface-hover)] transition disabled:opacity-55 disabled:cursor-default cursor-pointer"
+                        className="text-left px-3 py-2 hover:bg-[var(--pf-surface-hover)] transition disabled:opacity-55 disabled:cursor-default cursor-pointer min-w-0"
                       >
-                        <p className="font-mono-tech text-[9px] font-semibold text-[var(--pf-ink-faint)] uppercase tracking-[0.12em]">
-                          02 · Semirremolque
-                        </p>
-                        <div className="flex items-center justify-between gap-2 mt-1">
-                          <span className="font-mono-tech text-xs font-bold text-[var(--pf-ink)] truncate">
-                            {ev.semi ? ev.semi.plate : 'No aplica'}
-                          </span>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p className="text-[11px] font-medium text-[var(--pf-ink-muted)]">
+                            02 · Semi
+                          </p>
                           {ev.semiEval && (
-                            <StatusBadge
-                              tone={complianceStatusToTone(ev.semiEval.aptitude)}
-                              showDot={false}
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                                ev.semiEval.aptitude === 'APTO'
+                                  ? 'text-[var(--pf-ok)]'
+                                  : ev.semiEval.aptitude === 'POR_VENCER'
+                                    ? 'text-[var(--pf-warn)]'
+                                    : 'text-[var(--pf-danger)]'
+                              }`}
                             >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-[1px] ${
+                                  ev.semiEval.aptitude === 'APTO'
+                                    ? 'bg-[var(--pf-ok)]'
+                                    : ev.semiEval.aptitude === 'POR_VENCER'
+                                      ? 'bg-[var(--pf-warn)]'
+                                      : 'bg-[var(--pf-danger)]'
+                                }`}
+                              />
                               {statusLabel(ev.semiEval.aptitude)}
-                            </StatusBadge>
+                            </span>
                           )}
                         </div>
+                        <p className="font-mono-tech text-[13px] font-semibold text-[var(--pf-ink)] truncate mt-0.5">
+                          {ev.semi ? ev.semi.plate : 'No aplica'}
+                        </p>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => ev.driver && onNavigateDriver(ev.driver.id)}
                         disabled={!ev.driver}
-                        className="text-left px-4 py-2.5 hover:bg-[var(--pf-surface-hover)] transition disabled:opacity-55 disabled:cursor-default cursor-pointer"
+                        className="text-left px-3 py-2 hover:bg-[var(--pf-surface-hover)] transition disabled:opacity-55 disabled:cursor-default cursor-pointer min-w-0"
                       >
-                        <p className="font-mono-tech text-[9px] font-semibold text-[var(--pf-ink-faint)] uppercase tracking-[0.12em]">
-                          03 · Chofer
-                        </p>
-                        <div className="flex items-center justify-between gap-2 mt-1">
-                          <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">
-                            {ev.driver ? ev.driver.full_name : 'Sin asignar'}
-                          </span>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p className="text-[11px] font-medium text-[var(--pf-ink-muted)]">
+                            03 · Chofer
+                          </p>
                           {ev.driverEval && (
-                            <StatusBadge
-                              tone={complianceStatusToTone(ev.driverEval.aptitude)}
-                              showDot={false}
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                                ev.driverEval.aptitude === 'APTO'
+                                  ? 'text-[var(--pf-ok)]'
+                                  : ev.driverEval.aptitude === 'POR_VENCER'
+                                    ? 'text-[var(--pf-warn)]'
+                                    : 'text-[var(--pf-danger)]'
+                              }`}
                             >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-[1px] ${
+                                  ev.driverEval.aptitude === 'APTO'
+                                    ? 'bg-[var(--pf-ok)]'
+                                    : ev.driverEval.aptitude === 'POR_VENCER'
+                                      ? 'bg-[var(--pf-warn)]'
+                                      : 'bg-[var(--pf-danger)]'
+                                }`}
+                              />
                               {statusLabel(ev.driverEval.aptitude)}
-                            </StatusBadge>
+                            </span>
                           )}
                         </div>
+                        <p className="text-[13px] font-semibold text-[var(--pf-ink)] truncate mt-0.5">
+                          {ev.driver ? ev.driver.full_name : 'Sin asignar'}
+                        </p>
                       </button>
                     </div>
 
                     {/* Blockers / Warnings Inline Strip */}
                     {ev.blockers.length > 0 && (
-                      <div className="px-4 py-2.5 bg-[var(--pf-danger-soft)] border-b border-[var(--pf-danger-border)] space-y-1">
+                      <div className="px-3.5 py-2 bg-[var(--pf-danger-soft)] border-b border-[var(--pf-danger-border)] space-y-1">
                         {ev.blockers.slice(0, 3).map((b, i) => (
-                          <p key={i} className="text-xs text-[var(--pf-danger)] leading-snug">
+                          <p key={i} className="text-xs text-[var(--pf-danger)] leading-relaxed">
                             <span className="font-mono-tech mr-1.5">×</span>
                             {b}
                           </p>
                         ))}
                         {ev.blockers.length > 3 && (
-                          <p className="font-mono-tech text-[10px] font-semibold text-[var(--pf-danger)]">
+                          <p className="font-mono-tech text-[11px] font-medium text-[var(--pf-danger)]">
                             + {ev.blockers.length - 3} bloqueo(s) adicional(es)
                           </p>
                         )}
@@ -446,7 +511,7 @@ export function DashboardTab({
                     )}
 
                     {ev.blockers.length === 0 && ev.warnings.length > 0 && (
-                      <div className="px-4 py-2.5 bg-[var(--pf-warn-soft)] border-b border-[var(--pf-warn-border)] space-y-1">
+                      <div className="px-3.5 py-2 bg-[var(--pf-warn-soft)] border-b border-[var(--pf-warn-border)] space-y-0.5">
                         {ev.warnings.slice(0, 2).map((w, i) => (
                           <p key={i} className="text-xs text-[var(--pf-warn)] leading-snug">
                             <span className="font-mono-tech mr-1.5">!</span>
@@ -457,7 +522,7 @@ export function DashboardTab({
                     )}
 
                     {/* Action Bar: Secondary / Tertiary / Danger-Ghost Hierarchy */}
-                    <div className="px-4 py-2 flex items-center justify-between gap-2 flex-wrap">
+                    <div className="px-3.5 py-1.5 flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5">
                         <Button
                           variant="secondary"
@@ -486,7 +551,7 @@ export function DashboardTab({
                           ) : (
                             <>
                               <Copy className="w-3.5 h-3.5" />
-                              Copiar texto
+                              Copiar resumen
                             </>
                           )}
                         </Button>
@@ -494,7 +559,7 @@ export function DashboardTab({
                       <Button
                         variant="danger-ghost"
                         size="sm"
-                        onClick={() => handleEndSet(ev.set.id)}
+                        onClick={() => setPendingEndSet({ id: ev.set.id, name: ev.set.name })}
                       >
                         <Unlink className="w-3.5 h-3.5" />
                         Desenganchar
@@ -507,21 +572,42 @@ export function DashboardTab({
           )}
         </section>
 
-        {/* Right 5 Columns: Open Hairline Priority Radar (No outer box — distinct visual plane) */}
-        <section className="xl:col-span-5 space-y-4">
+        {/* Right 5 (1366/1440) -> 4 (1920) Columns: Sticky Bounded Priority Radar */}
+        <section className="lg:col-span-5 2xl:col-span-4 lg:sticky lg:top-[64px] space-y-3">
           <SectionHeader
             eyebrow="Prioridad de Vencimientos"
             title="Radar de Alertas y Faltantes"
-            meta={`${urgentAlerts.length} ítem${urgentAlerts.length === 1 ? '' : 's'}`}
+            meta={`${visibleRadarAlerts.length} de ${urgentAlerts.length}`}
           />
+
+          {urgentAlerts.length > 0 && (
+            <SegmentedFilter
+              value={radarFilter}
+              onChange={setRadarFilter}
+              options={[
+                { value: 'ALL', label: `Todos (${urgentAlerts.length})` },
+                { value: 'BLOCKING', label: `Bloqueantes (${blockingCount})` },
+                { value: 'WARNING', label: `Por vencer (${warningCount})` },
+              ]}
+            />
+          )}
 
           {urgentAlerts.length === 0 ? (
             <AlertBanner tone="ok" title="Toda la flota y los choferes están al día">
               Sin vencimientos próximos ni documentación faltante.
             </AlertBanner>
+          ) : visibleRadarAlerts.length === 0 ? (
+            <EmptyState
+              title="Sin alertas en esta categoría"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => setRadarFilter('ALL')}>
+                  Ver todas las alertas
+                </Button>
+              }
+            />
           ) : (
-            <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
-              {urgentAlerts.slice(0, 15).map((alert) => {
+            <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)] lg:max-h-[calc(100vh-275px)] lg:overflow-y-auto pr-1">
+              {visibleRadarAlerts.slice(0, 25).map((alert) => {
                 const hasDriverPhone = Boolean(
                   alert.driverObj && cleanWhatsAppPhone(alert.driverObj.phone_whatsapp).length >= 10
                 );
@@ -541,7 +627,7 @@ export function DashboardTab({
                 return (
                   <div
                     key={alert.id}
-                    className={`pl-3 pr-1 py-3 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition-colors border-l-[3px] ${
+                    className={`pl-3 pr-1 py-2.5 flex items-center justify-between gap-2.5 hover:bg-[var(--pf-surface)] transition-colors border-l-[3px] ${
                       isBlocking
                         ? 'border-l-[var(--pf-danger)]'
                         : 'border-l-[var(--pf-warn)]'
@@ -560,20 +646,20 @@ export function DashboardTab({
                         <span
                           className={`${
                             alert.entityKind === 'VEHICLE' ? 'font-mono-tech' : ''
-                          } font-bold text-xs sm:text-[13px] text-[var(--pf-ink)]`}
+                          } font-semibold text-[13px] text-[var(--pf-ink)] truncate`}
                         >
                           {alert.entityTitle}
                         </span>
-                        <MetaTag>{alert.subtitle}</MetaTag>
+                        <span className="text-xs text-[var(--pf-ink-muted)] truncate">
+                          · {alert.subtitle.toLowerCase()}
+                        </span>
                         <StatusBadge tone={complianceStatusToTone(alert.status)} showDot={false}>
                           {statusLabel(alert.status)}
                         </StatusBadge>
                       </div>
-                      <p className="text-xs font-semibold text-[var(--pf-ink-secondary)] mt-1">
-                        {alert.reqName}
-                      </p>
-                      <p className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
-                        {alert.reason}
+                      <p className="text-xs text-[var(--pf-ink-secondary)] mt-1 leading-snug truncate">
+                        <span className="font-medium text-[var(--pf-ink)]">{alert.reqName}</span>{' '}
+                        <span className="text-[var(--pf-ink-muted)]">· {alert.reason}</span>
                       </p>
                     </button>
 
@@ -607,10 +693,29 @@ export function DashboardTab({
                   </div>
                 );
               })}
+              {visibleRadarAlerts.length > 25 && (
+                <div className="py-2.5 px-2 text-center font-mono-tech text-[11px] text-[var(--pf-ink-muted)]">
+                  + {visibleRadarAlerts.length - 25} alerta(s) más en Flota / Choferes
+                </div>
+              )}
             </div>
           )}
         </section>
       </div>
+
+      {/* Confirmación de desenganche */}
+      {pendingEndSet && (
+        <ConfirmDialog
+          tone="warn"
+          title={`Desenganchar "${pendingEndSet.name}"`}
+          description="El conjunto dejará de figurar como activo en el Tablero de Despacho."
+          consequence="La desvinculación se registra con fecha de cierre y queda preservada en el historial operativo sin borrar unidades ni choferes."
+          confirmLabel="Desenganchar conjunto"
+          busy={endingSet}
+          onConfirm={confirmEndSet}
+          onCancel={() => setPendingEndSet(null)}
+        />
+      )}
 
       {/* Modal Nuevo Conjunto */}
       {showNewSet && (
@@ -645,31 +750,44 @@ export function DashboardTab({
                 onChange={(e) => setTractorId(e.target.value)}
               >
                 <option value="">Seleccionar unidad motriz...</option>
-                {tractorsAndChasis.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} — {v.asset_type}
-                  </option>
-                ))}
+                {tractorsAndChasis.map((v) => {
+                  const apt = vehicleEvalMap.get(v.id)?.aptitude;
+                  return (
+                    <option key={v.id} value={v.id}>
+                      {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} — {v.asset_type}
+                      {apt ? ` [${statusLabel(apt)}]` : ''}
+                    </option>
+                  );
+                })}
               </SelectInput>
             </Field>
             <Field label="Semirremolque (opcional)">
               <SelectInput value={semiId} onChange={(e) => setSemiId(e.target.value)}>
                 <option value="">Sin semirremolque</option>
-                {semis.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} {v.has_senasa ? '[SENASA]' : ''}
-                  </option>
-                ))}
+                {semis.map((v) => {
+                  const apt = vehicleEvalMap.get(v.id)?.aptitude;
+                  return (
+                    <option key={v.id} value={v.id}>
+                      {v.plate} {v.internal_code ? `(${v.internal_code})` : ''}
+                      {v.has_senasa ? ' [SENASA]' : ''}
+                      {apt ? ` [${statusLabel(apt)}]` : ''}
+                    </option>
+                  );
+                })}
               </SelectInput>
             </Field>
             <Field label="Chofer Asignado (opcional)">
               <SelectInput value={driverId} onChange={(e) => setDriverId(e.target.value)}>
                 <option value="">Sin chofer asignado</option>
-                {activeDrivers.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.full_name} ({d.employment_type}) — {d.onboarding_status}
-                  </option>
-                ))}
+                {activeDrivers.map((d) => {
+                  const apt = driverEvalMap.get(d.id)?.aptitude;
+                  return (
+                    <option key={d.id} value={d.id}>
+                      {d.full_name} ({d.employment_type})
+                      {apt ? ` [${statusLabel(apt)}]` : ''}
+                    </option>
+                  );
+                })}
               </SelectInput>
             </Field>
             <ModalFooter>

@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
-  ClipboardList,
   Edit3,
   ExternalLink,
   FileStack,
@@ -13,7 +12,6 @@ import {
   Radio,
   ShieldCheck,
   Trash2,
-  Truck,
 } from 'lucide-react';
 import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
@@ -41,6 +39,7 @@ import {
   Button,
   ChoiceOption,
   CompanyMarker,
+  ConfirmDialog,
   EmptyState,
   Field,
   IconButton,
@@ -96,6 +95,9 @@ export function FleetTab({
     vehicle: Vehicle;
     item: EvaluatedItem;
   } | null>(null);
+  const [confirmDeleteVehicle, setConfirmDeleteVehicle] = useState<Vehicle | null>(null);
+  const [deletingVehicle, setDeletingVehicle] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Form state
   const [company, setCompany] = useState<CompanyName>(defaultCompany);
@@ -216,19 +218,27 @@ export function FleetTab({
     }
   }
 
-  async function handleDeleteVehicle(v: Vehicle) {
-    if (!confirm(`¿Eliminar la unidad ${v.plate}, su documentación y sus enganches asociados?`)) return;
-    const orphanPaths = documents
-      .filter((d) => d.vehicle_id === v.id && d.file_path)
-      .map((d) => d.file_path);
-    const { error } = await supabase.from('vehicles').delete().eq('id', v.id);
-    if (error) {
-      alert(`No se pudo eliminar la unidad: ${error.message}`);
-      return;
+  async function handleConfirmDeleteVehicle() {
+    if (!confirmDeleteVehicle) return;
+    setDeletingVehicle(true);
+    setActionError(null);
+    try {
+      const orphanPaths = documents
+        .filter((d) => d.vehicle_id === confirmDeleteVehicle.id && d.file_path)
+        .map((d) => d.file_path);
+      const { error } = await supabase.from('vehicles').delete().eq('id', confirmDeleteVehicle.id);
+      if (error) {
+        setActionError(`No se pudo eliminar la unidad: ${error.message}`);
+        setConfirmDeleteVehicle(null);
+        return;
+      }
+      await removeUnreferencedComplianceFiles(orphanPaths);
+      setConfirmDeleteVehicle(null);
+      onSelectVehicle(null);
+      await onReload();
+    } finally {
+      setDeletingVehicle(false);
     }
-    await removeUnreferencedComplianceFiles(orphanPaths);
-    onSelectVehicle(null);
-    await onReload();
   }
 
   const selectedVehicle = selectedVehicleId
@@ -241,11 +251,23 @@ export function FleetTab({
       (ot) => ot.vehicle_id === selectedVehicle.id || ot.semi_id === selectedVehicle.id
     );
     const tone = complianceStatusToTone(ev.aptitude);
+    const itemRank: Record<EvaluatedItem['status'], number> = {
+      VENCIDO: 0,
+      SIN_CLAUSULA: 1,
+      FALTANTE: 2,
+      POR_VENCER: 3,
+      VIGENTE: 4,
+    };
+    const sortedItems = ev.items.slice().sort((a, b) => itemRank[a.status] - itemRank[b.status]);
+    const blockingItemsCount = ev.items.filter(
+      (i) => i.status === 'VENCIDO' || i.status === 'FALTANTE' || i.status === 'SIN_CLAUSULA'
+    ).length;
+    const expiringItemsCount = ev.items.filter((i) => i.status === 'POR_VENCER').length;
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Dossier Action Bar */}
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--pf-border)] pb-4 flex-wrap">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--pf-border)] pb-3 flex-wrap">
           <Button variant="tertiary" size="sm" className="-ml-2.5" onClick={() => onSelectVehicle(null)}>
             <ArrowLeft className="w-4 h-4" />
             Volver a Flota
@@ -263,16 +285,16 @@ export function FleetTab({
               }
             >
               <FileStack className="w-3.5 h-3.5" />
-              PDF Legajo
+              Carpeta PDF
             </Button>
             <Button variant="secondary" size="sm" onClick={() => openEditVehicle(selectedVehicle)}>
               <Edit3 className="w-3.5 h-3.5" />
-              Editar
+              Editar unidad
             </Button>
             <IconButton
               variant="danger-ghost"
               size="sm"
-              onClick={() => handleDeleteVehicle(selectedVehicle)}
+              onClick={() => setConfirmDeleteVehicle(selectedVehicle)}
               title="Eliminar unidad"
             >
               <Trash2 className="w-4 h-4" />
@@ -280,11 +302,35 @@ export function FleetTab({
           </div>
         </div>
 
-        {/* Split 12-Column Technical Dossier */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left 4 Columns: Elevated Technical Spec Sheet */}
-          <aside className="lg:col-span-4 bg-[var(--pf-surface)] border border-[var(--pf-border)]">
-            <div className="p-5 border-b border-[var(--pf-divider)] space-y-3">
+        {actionError && (
+          <AlertBanner tone="danger" onDismiss={() => setActionError(null)}>
+            {actionError}
+          </AlertBanner>
+        )}
+
+        {ev.aptitude === 'NO_APTO' && (
+          <AlertBanner
+            tone="danger"
+            title={`Unidad NO APTA para salir a ruta (${blockingItemsCount} bloqueo${blockingItemsCount === 1 ? '' : 's'})`}
+          >
+            Los requisitos vencidos o faltantes aparecen primero en el listado. Hacé clic en cada ítem rojo para cargar o renovar la documentación y habilitar esta unidad.
+          </AlertBanner>
+        )}
+
+        {ev.aptitude === 'POR_VENCER' && (
+          <AlertBanner
+            tone="warn"
+            title={`Unidad habilitada con ${expiringItemsCount} vencimiento${expiringItemsCount === 1 ? '' : 's'} próximo${expiringItemsCount === 1 ? '' : 's'}`}
+          >
+            Todavía puede circular, pero conviene gestionar las renovaciones marcadas en ámbar antes de que bloqueen el conjunto.
+          </AlertBanner>
+        )}
+
+        {/* Split 12-Column Technical Dossier (Sticky Spec Sheet + 2-Col Checklist on 1920px) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Sticky Spec Sheet */}
+          <aside className="lg:col-span-4 2xl:col-span-3 lg:sticky lg:top-[64px] bg-[var(--pf-surface)] border border-[var(--pf-border)]">
+            <div className="p-4 border-b border-[var(--pf-divider)] space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="pf-eyebrow">{selectedVehicle.asset_type}</p>
@@ -306,8 +352,8 @@ export function FleetTab({
               </div>
 
               <div className="pt-2 space-y-1.5">
-                <div className="flex justify-between items-baseline text-[11px]">
-                  <span className="pf-eyebrow">Cumplimiento Documental</span>
+                <div className="flex justify-between items-baseline text-xs">
+                  <span className="font-medium text-[var(--pf-ink-secondary)]">Cumplimiento documental</span>
                   <span className="font-mono-tech font-semibold text-[var(--pf-ink)]">
                     {ev.completedMandatory}/{ev.totalMandatory} ({ev.progressPercent}%)
                   </span>
@@ -375,8 +421,8 @@ export function FleetTab({
             </dl>
           </aside>
 
-          {/* Right 8 Columns: Open Hairline Checklist & Coupled OTs */}
-          <div className="lg:col-span-8 space-y-8">
+          {/* Right Columns: Compact Checklist (2-col on 1920px) & Coupled OTs */}
+          <div className="lg:col-span-8 2xl:col-span-9 space-y-6">
             <section className="space-y-3">
               <SectionHeader
                 eyebrow="Legajo Digital"
@@ -384,8 +430,8 @@ export function FleetTab({
                 meta="Tocá un requisito para editar"
               />
 
-              <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
-                {ev.items.map((item) => {
+              <div className="grid grid-cols-1 2xl:grid-cols-2 gap-x-6 border-b border-[var(--pf-border)]">
+                {sortedItems.map((item) => {
                   const itemTone = complianceStatusToTone(item.status);
                   const rail =
                     itemTone === 'ok'
@@ -393,13 +439,19 @@ export function FleetTab({
                       : itemTone === 'warn'
                         ? 'border-l-[var(--pf-warn)]'
                         : 'border-l-[var(--pf-danger)]';
+                  const actionHint =
+                    item.status === 'FALTANTE'
+                      ? 'Cargar →'
+                      : item.status === 'VENCIDO' || item.status === 'POR_VENCER'
+                        ? 'Renovar →'
+                        : 'Ver / Editar';
 
                   return (
                     <button
                       key={item.requirement.id}
                       type="button"
                       onClick={() => setActiveDocEdit({ vehicle: selectedVehicle, item })}
-                      className={`w-full text-left pl-3.5 pr-2 py-3.5 hover:bg-[var(--pf-surface)] transition flex items-start justify-between gap-3 border-l-[3px] ${rail} cursor-pointer`}
+                      className={`group w-full text-left pl-3 pr-2 py-2.5 border-t border-[var(--pf-divider)] hover:bg-[var(--pf-surface)] transition flex items-start justify-between gap-3 border-l-[3px] ${rail} cursor-pointer`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -420,9 +472,14 @@ export function FleetTab({
                           </p>
                         )}
                       </div>
-                      <StatusBadge tone={itemTone} showDot={false}>
-                        {statusLabel(item.status)}
-                      </StatusBadge>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <StatusBadge tone={itemTone} showDot={false}>
+                          {statusLabel(item.status)}
+                        </StatusBadge>
+                        <span className="font-mono-tech text-[11px] font-medium text-[var(--pf-ink-muted)] group-hover:text-[var(--pf-brand)] transition-colors">
+                          {actionHint}
+                        </span>
+                      </div>
                     </button>
                   );
                 })}
@@ -432,7 +489,6 @@ export function FleetTab({
             <section className="space-y-3">
               <SectionHeader
                 title="Órdenes de Trabajo de esta Unidad"
-                icon={<ClipboardList className="w-3.5 h-3.5 text-[var(--pf-accent)]" />}
                 meta={vehicleOts.length}
               />
 
@@ -496,14 +552,42 @@ export function FleetTab({
         )}
 
         {showVehicleModal && renderVehicleModal()}
+
+        {confirmDeleteVehicle && (
+          <ConfirmDialog
+            tone="danger"
+            title={`Eliminar unidad ${confirmDeleteVehicle.plate}`}
+            description={
+              <>
+                Se eliminará permanentemente la unidad{' '}
+                <strong className="font-mono-tech text-[var(--pf-ink)]">
+                  {confirmDeleteVehicle.plate}
+                </strong>{' '}
+                del parque móvil.
+              </>
+            }
+            consequence="Esta acción es irreversible: también borrará su documentación adjunta y sus enganches asociados."
+            confirmLabel="Eliminar unidad"
+            busy={deletingVehicle}
+            onConfirm={handleConfirmDeleteVehicle}
+            onCancel={() => setConfirmDeleteVehicle(null)}
+          />
+        )}
       </div>
     );
   }
 
-  // List view
-  const evaluated = vehicles
+  // List view — compute status summary before filtering for immediate situational awareness
+  const allEvaluated = vehicles
     .filter((v) => v.status !== 'BAJA')
-    .map((v) => ({ vehicle: v, eval: evaluateVehicle(v, requirements, documents) }))
+    .map((v) => ({ vehicle: v, eval: evaluateVehicle(v, requirements, documents) }));
+
+  const fleetNoAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'NO_APTO').length;
+  const fleetWarnCount = allEvaluated.filter((x) => x.eval.aptitude === 'POR_VENCER').length;
+  const fleetAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'APTO').length;
+
+  const aptRank = { NO_APTO: 0, POR_VENCER: 1, APTO: 2 } as const;
+  const evaluated = allEvaluated
     .filter(({ vehicle, eval: ev }) => {
       if (typeFilter !== 'ALL' && vehicle.asset_type !== typeFilter) return false;
       if (statusFilter !== 'ALL' && ev.aptitude !== statusFilter) return false;
@@ -513,7 +597,10 @@ export function FleetTab({
         if (!hay.includes(q)) return false;
       }
       return true;
-    });
+    })
+    .sort((a, b) => aptRank[a.eval.aptitude] - aptRank[b.eval.aptitude]);
+
+  const hasActiveFilters = typeFilter !== 'ALL' || statusFilter !== 'ALL' || search.trim() !== '';
 
   function renderVehicleModal() {
     return (
@@ -720,7 +807,7 @@ export function FleetTab({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         eyebrow="Parque Móvil · Control Documental"
         title="Flota Activa"
@@ -744,13 +831,93 @@ export function FleetTab({
         }
       />
 
+      {/* Proportional Fleet Health Bar — distinct from Dashboard KPI strip */}
+      <div className="space-y-2">
+        <div className="h-2 w-full bg-[var(--pf-inset)] flex overflow-hidden">
+          {allEvaluated.length > 0 && (
+            <>
+              <div
+                style={{ width: `${(fleetAptoCount / allEvaluated.length) * 100}%` }}
+                className="h-full bg-[var(--pf-ok)] transition-all duration-200"
+                title={`Aptas: ${fleetAptoCount}`}
+              />
+              <div
+                style={{ width: `${(fleetWarnCount / allEvaluated.length) * 100}%` }}
+                className="h-full bg-[var(--pf-warn)] transition-all duration-200"
+                title={`Por vencer: ${fleetWarnCount}`}
+              />
+              <div
+                style={{ width: `${(fleetNoAptoCount / allEvaluated.length) * 100}%` }}
+                className="h-full bg-[var(--pf-danger)] transition-all duration-200"
+                title={`No aptas: ${fleetNoAptoCount}`}
+              />
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+            <button
+              type="button"
+              onClick={() => setStatusFilter(statusFilter === 'APTO' ? 'ALL' : 'APTO')}
+              className={`inline-flex items-center gap-1.5 cursor-pointer transition ${
+                statusFilter === 'APTO'
+                  ? 'font-semibold text-[var(--pf-ink)] underline underline-offset-4'
+                  : 'text-[var(--pf-ink-secondary)] hover:text-[var(--pf-ink)]'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-[1px] bg-[var(--pf-ok)]" />
+              <span>Aptas</span>
+              <span className="font-mono-tech font-semibold text-[var(--pf-ink)]">
+                {fleetAptoCount}
+              </span>
+              <span className="font-mono-tech text-[var(--pf-ink-muted)]">
+                ({allEvaluated.length > 0 ? Math.round((fleetAptoCount / allEvaluated.length) * 100) : 0}%)
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter(statusFilter === 'POR_VENCER' ? 'ALL' : 'POR_VENCER')}
+              className={`inline-flex items-center gap-1.5 cursor-pointer transition ${
+                statusFilter === 'POR_VENCER'
+                  ? 'font-semibold text-[var(--pf-ink)] underline underline-offset-4'
+                  : 'text-[var(--pf-ink-secondary)] hover:text-[var(--pf-ink)]'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-[1px] bg-[var(--pf-warn)]" />
+              <span>Por vencer</span>
+              <span className="font-mono-tech font-semibold text-[var(--pf-warn)]">
+                {fleetWarnCount}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter(statusFilter === 'NO_APTO' ? 'ALL' : 'NO_APTO')}
+              className={`inline-flex items-center gap-1.5 cursor-pointer transition ${
+                statusFilter === 'NO_APTO'
+                  ? 'font-semibold text-[var(--pf-ink)] underline underline-offset-4'
+                  : 'text-[var(--pf-ink-secondary)] hover:text-[var(--pf-ink)]'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-[1px] bg-[var(--pf-danger)]" />
+              <span>No aptas (bloqueadas)</span>
+              <span className="font-mono-tech font-semibold text-[var(--pf-danger)]">
+                {fleetNoAptoCount}
+              </span>
+            </button>
+          </div>
+          <span className="font-mono-tech text-xs text-[var(--pf-ink-muted)]">
+            {evaluated.length} de {allEvaluated.length} unidades
+          </span>
+        </div>
+      </div>
+
       {/* Search + Recessed Segmented Filters */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <SearchInput
           value={search}
           onChange={setSearch}
           placeholder="Buscar por patente, interno, marca o GPS..."
-          className="flex-1 max-w-md"
+          className="flex-1 max-w-lg"
         />
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
@@ -780,14 +947,32 @@ export function FleetTab({
 
       {/* Fleet Structured Specification Ledger */}
       {evaluated.length === 0 ? (
-        <EmptyState title="No hay unidades que coincidan con esos filtros." />
+        <EmptyState
+          title="No hay unidades que coincidan con esos filtros."
+          description="Probá limpiar la búsqueda o cambiar el filtro de estado."
+          action={
+            hasActiveFilters ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setTypeFilter('ALL');
+                  setStatusFilter('ALL');
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] overflow-hidden">
-          <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-4 py-2.5 bg-[var(--pf-inset-subtle)] border-b border-[var(--pf-border)] pf-eyebrow">
+          <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-4 py-2.5 bg-[var(--pf-inset-subtle)] border-b border-[var(--pf-border)] pf-col-header">
             <div className="col-span-3">Patente / Unidad</div>
-            <div className="col-span-2">Empresa / Prop.</div>
+            <div className="col-span-2">Empresa / Propiedad</div>
             <div className="col-span-2">GPS / Habilitación</div>
-            <div className="col-span-3">Estado Documental / Próximo Hito</div>
+            <div className="col-span-3">Estado documental / Próximo hito</div>
             <div className="col-span-2 text-right">Aptitud</div>
           </div>
 
@@ -795,39 +980,30 @@ export function FleetTab({
             {evaluated.map(({ vehicle, eval: ev }) => {
               const nextUrgent = ev.items.find((i) => i.status !== 'VIGENTE');
               const tone = complianceStatusToTone(ev.aptitude);
-              const rail =
-                tone === 'ok'
-                  ? 'border-l-[var(--pf-ok)]'
-                  : tone === 'warn'
-                    ? 'border-l-[var(--pf-warn)]'
-                    : 'border-l-[var(--pf-danger)]';
 
               return (
                 <button
                   key={vehicle.id}
                   type="button"
                   onClick={() => onSelectVehicle(vehicle.id)}
-                  className={`w-full text-left px-4 py-3.5 hover:bg-[var(--pf-surface-hover)] transition border-l-[3px] ${rail} grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:gap-4 items-center cursor-pointer`}
+                  className="pf-ledger-row w-full text-left px-4 py-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2 lg:gap-4 items-center cursor-pointer"
                 >
                   <div className="lg:col-span-3 flex items-center justify-between lg:justify-start gap-3 min-w-0">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-8 h-8 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-                        <Truck className="w-4 h-4 text-[var(--pf-ink-secondary)]" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono-tech font-bold text-sm text-[var(--pf-ink)]">
-                            {vehicle.plate}
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <span className="font-mono-tech font-semibold text-sm text-[var(--pf-ink)]">
+                          {vehicle.plate}
+                        </span>
+                        {vehicle.internal_code && (
+                          <span className="font-mono-tech text-xs font-medium text-[var(--pf-ink-muted)]">
+                            · {vehicle.internal_code}
                           </span>
-                          {vehicle.internal_code && (
-                            <MetaTag variant="inverted">{vehicle.internal_code}</MetaTag>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-[var(--pf-ink-muted)] truncate mt-0.5">
-                          {vehicle.asset_type} ·{' '}
-                          {[vehicle.brand, vehicle.model].filter(Boolean).join(' ') || 'Sin modelo'}
-                        </p>
+                        )}
                       </div>
+                      <p className="text-xs text-[var(--pf-ink-muted)] truncate mt-0.5">
+                        {vehicle.asset_type} ·{' '}
+                        {[vehicle.brand, vehicle.model].filter(Boolean).join(' ') || 'Sin modelo'}
+                      </p>
                     </div>
 
                     <div className="lg:hidden">
@@ -880,9 +1056,9 @@ export function FleetTab({
                         percent={ev.progressPercent}
                         tone={tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'danger'}
                         size="xs"
-                        className="max-w-[140px]"
+                        className="max-w-[180px]"
                       />
-                      <span className="font-mono-tech text-[10px] text-[var(--pf-ink-muted)]">
+                      <span className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)]">
                         {ev.completedMandatory}/{ev.totalMandatory} docs
                       </span>
                     </div>

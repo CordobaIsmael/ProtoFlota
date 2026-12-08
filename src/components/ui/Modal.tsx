@@ -67,15 +67,15 @@ export function Modal({
             )}
             <div className="min-w-0">
               <p
-                className={`font-mono-tech text-[10px] uppercase tracking-[0.14em] ${EYEBROW_TONE[eyebrowTone]}`}
+                className={`font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] ${EYEBROW_TONE[eyebrowTone]}`}
               >
                 {eyebrow}
               </p>
-              <h3 className="font-bold text-[15px] leading-snug text-white mt-0.5 flex items-center gap-2">
+              <h3 className="font-semibold text-base leading-snug text-white mt-0.5 flex items-center gap-2">
                 {title}
               </h3>
               {subtitle && (
-                <p className="text-[11px] text-[#9aa4ae] mt-0.5 leading-snug">{subtitle}</p>
+                <p className="text-xs text-[#b7c5d3] mt-1 leading-relaxed">{subtitle}</p>
               )}
             </div>
           </div>

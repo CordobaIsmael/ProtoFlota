@@ -54,17 +54,17 @@ export function AuthScreen() {
           <div className="flex items-center gap-3">
             <BrandMark size={34} />
             <div>
-              <span className="font-bold text-sm tracking-[-0.02em] text-white block leading-none">
+              <span className="font-semibold text-[15px] tracking-[-0.02em] text-white block leading-none">
                 ProtoFlota
               </span>
-              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#8a9bab] block mt-1">
+              <span className="font-mono-tech text-[11px] tracking-[0.06em] text-[#b7c5d3] block mt-1">
                 Sistema de Control de Flota
               </span>
             </div>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-2 font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#9eb0c0] px-2.5 py-1 border border-[#212e3b] rounded-[3px] bg-[#141d26]">
+          <span className="hidden sm:inline-flex items-center gap-2 font-mono-tech text-[11px] font-medium text-[#b7c5d3] px-2.5 py-1 border border-[#212e3b] rounded-[3px] bg-[#141d26]">
             <span className="w-1.5 h-1.5 rounded-[1px] bg-[#e69422]" />
-            Operación Corporativa
+            Operación corporativa
           </span>
         </div>
 
@@ -84,23 +84,23 @@ export function AuthScreen() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-0 border-t border-b border-[#212e3b] divide-y sm:divide-y-0 sm:divide-x divide-[#212e3b] pt-0">
             <div className="py-4 sm:pr-4">
-              <span className="font-mono-tech text-[10px] text-[#e69422] block">01</span>
-              <p className="text-xs font-semibold text-[#edf1f5] mt-1">Habilitación de Conjuntos</p>
-              <p className="text-[11px] text-[#8a9bab] mt-0.5 leading-snug">
+              <span className="font-mono-tech text-[11px] font-medium text-[#e69422] block">01</span>
+              <p className="text-[13px] font-semibold text-[#edf1f5] mt-1">Habilitación de Conjuntos</p>
+              <p className="text-xs text-[#b7c5d3] mt-0.5 leading-relaxed">
                 Cruce en vivo de tractor, semi y chofer.
               </p>
             </div>
             <div className="py-4 sm:px-4">
-              <span className="font-mono-tech text-[10px] text-[#e69422] block">02</span>
-              <p className="text-xs font-semibold text-[#edf1f5] mt-1">Carpeta Digital PDF</p>
-              <p className="text-[11px] text-[#8a9bab] mt-0.5 leading-snug">
+              <span className="font-mono-tech text-[11px] font-medium text-[#e69422] block">02</span>
+              <p className="text-[13px] font-semibold text-[#edf1f5] mt-1">Carpeta Digital PDF</p>
+              <p className="text-xs text-[#b7c5d3] mt-0.5 leading-relaxed">
                 Legajos unificados con vencimientos y SENASA.
               </p>
             </div>
             <div className="py-4 sm:pl-4">
-              <span className="font-mono-tech text-[10px] text-[#e69422] block">03</span>
-              <p className="text-xs font-semibold text-[#edf1f5] mt-1">Órdenes y Gasoil</p>
-              <p className="text-[11px] text-[#8a9bab] mt-0.5 leading-snug">
+              <span className="font-mono-tech text-[11px] font-medium text-[#e69422] block">03</span>
+              <p className="text-[13px] font-semibold text-[#edf1f5] mt-1">Órdenes y Gasoil</p>
+              <p className="text-xs text-[#b7c5d3] mt-0.5 leading-relaxed">
                 Emisión oficial, facturas QR ARCA e incidentes.
               </p>
             </div>

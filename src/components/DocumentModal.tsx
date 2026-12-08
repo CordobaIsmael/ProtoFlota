@@ -10,6 +10,7 @@ import type { ComplianceDocument, DocStatus, DocumentRequirement } from '../type
 import {
   AlertBanner,
   Button,
+  ConfirmDialog,
   Field,
   FileDropzone,
   Modal,
@@ -50,7 +51,42 @@ export function DocumentModal({
   const fileName = existingDoc?.file_name ?? null;
   const [saving, setSaving] = useState(false);
   const [openingFile, setOpeningFile] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const expirationFeedback = (() => {
+    if (!requirement.has_expiration || status !== 'PRESENTADO' || !expirationDate) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const exp = new Date(`${expirationDate}T00:00:00`);
+    if (Number.isNaN(exp.getTime())) return null;
+    const days = Math.round((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (days < 0) {
+      return {
+        tone: 'text-[var(--pf-danger)]',
+        text: `Fecha vencida hace ${Math.abs(days)} día(s) — figurará como NO APTO hasta renovar.`,
+      };
+    }
+    if (days <= requirement.warning_days) {
+      return {
+        tone: 'text-[var(--pf-warn)]',
+        text:
+          days === 0
+            ? 'Vence hoy — figurará como POR VENCER.'
+            : `Vence en ${days} día(s) (umbral de aviso: ${requirement.warning_days} d) — figurará como POR VENCER.`,
+      };
+    }
+    return {
+      tone: 'text-[var(--pf-ok)]',
+      text: `Vigente por ${days} día(s) (aviso automático ${requirement.warning_days} días antes).`,
+    };
+  })();
+
+  const statusExplanation: Record<DocStatus, string> = {
+    PRESENTADO: 'Habilita el requisito siempre que la fecha esté vigente y cumpla cláusulas.',
+    PENDIENTE: 'Marca el requisito como faltante y bloquea la aptitud hasta recibirlo.',
+    RECHAZADO: 'Bloquea la aptitud indicando que el comprobante anterior debe rehacerse.',
+  };
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -165,38 +201,39 @@ export function DocumentModal({
   }
 
   return (
-    <Modal
-      eyebrow={ownerLabel}
-      title={requirement.name}
-      subtitle={requirement.description ?? undefined}
-      size="md"
-      onClose={onClose}
-    >
-      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
-        {error && <AlertBanner tone="danger">{error}</AlertBanner>}
+    <>
+      <Modal
+        eyebrow={ownerLabel}
+        title={requirement.name}
+        subtitle={requirement.description ?? undefined}
+        size="md"
+        onClose={onClose}
+      >
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+          {error && <AlertBanner tone="danger">{error}</AlertBanner>}
 
-        <Field label="Estado del Documento">
-          <div className="grid grid-cols-3 gap-2">
-            {(['PRESENTADO', 'PENDIENTE', 'RECHAZADO'] as DocStatus[]).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatus(st)}
-                className={`h-9 rounded-[4px] font-mono-tech text-[11px] font-semibold border transition cursor-pointer ${
-                  status === st
-                    ? st === 'PRESENTADO'
-                      ? 'bg-[var(--pf-ok)] text-white border-[var(--pf-ok)]'
-                      : st === 'RECHAZADO'
-                        ? 'bg-[var(--pf-danger)] text-white border-[var(--pf-danger)]'
-                        : 'bg-[var(--pf-ink)] text-[var(--pf-surface)] border-[var(--pf-ink)]'
-                    : 'bg-[var(--pf-surface)] text-[var(--pf-ink-secondary)] border-[var(--pf-border-strong)] hover:bg-[var(--pf-inset-subtle)]'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
-        </Field>
+          <Field label="Estado del Documento" hint={statusExplanation[status]}>
+            <div className="grid grid-cols-3 gap-2">
+              {(['PRESENTADO', 'PENDIENTE', 'RECHAZADO'] as DocStatus[]).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatus(st)}
+                  className={`h-9 rounded-[4px] font-mono-tech text-[11px] font-semibold border transition cursor-pointer ${
+                    status === st
+                      ? st === 'PRESENTADO'
+                        ? 'bg-[var(--pf-ok)] text-white border-[var(--pf-ok)]'
+                        : st === 'RECHAZADO'
+                          ? 'bg-[var(--pf-danger)] text-white border-[var(--pf-danger)]'
+                          : 'bg-[var(--pf-ink)] text-[var(--pf-surface)] border-[var(--pf-ink)]'
+                      : 'bg-[var(--pf-surface)] text-[var(--pf-ink-secondary)] border-[var(--pf-border-strong)] hover:bg-[var(--pf-inset-subtle)]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </Field>
 
         {requirement.requires_clause_check && (
           <label
@@ -236,23 +273,30 @@ export function DocumentModal({
         )}
 
         {requirement.has_expiration && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Fecha de Vencimiento *">
-              <TextInput
-                type="date"
-                mono
-                value={expirationDate}
-                onChange={(e) => setExpirationDate(e.target.value)}
-              />
-            </Field>
-            <Field label="Fecha de Emisión (opcional)">
-              <TextInput
-                type="date"
-                mono
-                value={issueDate}
-                onChange={(e) => setIssueDate(e.target.value)}
-              />
-            </Field>
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Fecha de Vencimiento *">
+                <TextInput
+                  type="date"
+                  mono
+                  value={expirationDate}
+                  onChange={(e) => setExpirationDate(e.target.value)}
+                />
+              </Field>
+              <Field label="Fecha de Emisión (opcional)">
+                <TextInput
+                  type="date"
+                  mono
+                  value={issueDate}
+                  onChange={(e) => setIssueDate(e.target.value)}
+                />
+              </Field>
+            </div>
+            {expirationFeedback && (
+              <p className={`text-[11px] font-medium ${expirationFeedback.tone}`}>
+                {expirationFeedback.text}
+              </p>
+            )}
           </div>
         )}
 
@@ -313,11 +357,12 @@ export function DocumentModal({
               <Button
                 variant="danger-ghost"
                 size="md"
-                onClick={handleDeleteDoc}
+                onClick={() => setConfirmRemove(true)}
                 disabled={saving}
+                title="Eliminar el registro y su archivo adjunto"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Limpiar
+                Quitar documento
               </Button>
             ) : undefined
           }
@@ -326,10 +371,30 @@ export function DocumentModal({
             Cancelar
           </Button>
           <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? 'Guardando...' : 'Guardar'}
+            {saving ? 'Guardando...' : 'Guardar documento'}
           </Button>
         </ModalFooter>
       </form>
     </Modal>
+
+    {confirmRemove && (
+      <ConfirmDialog
+        tone="danger"
+        title={`Quitar "${requirement.name}"`}
+        description={
+          <>
+            Se borrará la carga actual de{' '}
+            <strong className="text-[var(--pf-ink)]">{requirement.name}</strong> para{' '}
+            <span className="font-mono-tech">{ownerLabel}</span>.
+          </>
+        }
+        consequence="El requisito volverá a estado FALTANTE y, si tenía un archivo adjunto en la nube, se eliminará permanentemente."
+        confirmLabel="Quitar documento"
+        busy={saving}
+        onConfirm={handleDeleteDoc}
+        onCancel={() => setConfirmRemove(false)}
+      />
+    )}
+    </>
   );
 }

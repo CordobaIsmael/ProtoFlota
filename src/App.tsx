@@ -467,20 +467,20 @@ export function App() {
     <div className="min-h-screen bg-[var(--pf-canvas)] text-[var(--pf-ink)] flex flex-col md:flex-row">
       {/* Level -1: Desktop Structural Carbon Rail */}
       <aside
-        style={{ width: sidebarCollapsed ? 64 : 244 }}
+        style={{ width: sidebarCollapsed ? 60 : 224 }}
         className="hidden md:flex bg-[var(--pf-rail)] text-[#eef1f3] flex-col justify-between sticky top-0 h-screen shrink-0 border-r border-[var(--pf-rail-border)] transition-[width] duration-150 ease-out overflow-hidden select-none"
       >
         <div className="flex flex-col min-h-0">
           {/* Brand Lockup — Original ProtoFlota Truck + Amber Beacon */}
-          <div className="h-[52px] px-3.5 border-b border-[var(--pf-rail-border)] flex items-center justify-between gap-2 shrink-0">
+          <div className="h-12 px-3 border-b border-[var(--pf-rail-border)] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <BrandMark size={28} />
               {!sidebarCollapsed && (
                 <div className="min-w-0">
-                  <h1 className="font-bold text-[13.5px] tracking-[-0.025em] truncate text-white leading-none">
+                  <h1 className="font-semibold text-sm tracking-[-0.02em] truncate text-white leading-none">
                     ProtoFlota
                   </h1>
-                  <p className="font-mono-tech text-[9px] uppercase tracking-[0.14em] text-[#e69422] truncate mt-1">
+                  <p className="font-mono-tech text-[11px] font-medium tracking-[0.06em] text-[#e69422] truncate mt-1">
                     Control · Flota
                   </p>
                 </div>
@@ -502,9 +502,9 @@ export function App() {
 
           {/* Company Scope Selector */}
           {!sidebarCollapsed && (
-            <div className="px-3 py-3.5 border-b border-[var(--pf-rail-border)] space-y-2">
-              <p className="font-mono-tech text-[9px] font-semibold text-[#6b7680] uppercase tracking-[0.14em] px-1">
-                Razón Social
+            <div className="px-3 py-3 border-b border-[var(--pf-rail-border)] space-y-1.5">
+              <p className="text-[11px] font-medium text-[#97a7b7] px-1">
+                Razón social
               </p>
               <div className="space-y-0.5">
                 {(
@@ -524,10 +524,10 @@ export function App() {
                         setSelectedVehicleId(null);
                         setSelectedDriverId(null);
                       }}
-                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[4px] text-xs transition cursor-pointer ${
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[4px] text-[13px] transition cursor-pointer ${
                         active
                           ? 'bg-[#edf1f5] text-[#0e151b] font-semibold'
-                          : 'text-[#9eb0c0] hover:text-white hover:bg-white/6 font-medium'
+                          : 'text-[#b7c5d3] hover:text-white hover:bg-white/6 font-medium'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
@@ -539,8 +539,8 @@ export function App() {
                         <span className="truncate">{label}</span>
                       </span>
                       <span
-                        className={`font-mono-tech text-[11px] ${
-                          active ? 'text-[#0e151b]/75' : 'text-[#6c7c8c]'
+                        className={`font-mono-tech text-xs ${
+                          active ? 'text-[#0e151b]/80' : 'text-[#97a7b7]'
                         }`}
                       >
                         {count}
@@ -555,7 +555,7 @@ export function App() {
           {/* Primary Navigation */}
           <nav className="p-2.5 space-y-0.5 flex-1 overflow-y-auto">
             {!sidebarCollapsed && (
-              <p className="font-mono-tech text-[9px] font-semibold text-[#6b7680] uppercase tracking-[0.14em] px-2 pt-1 pb-2">
+              <p className="text-[11px] font-medium text-[#97a7b7] px-2 pt-1 pb-1.5">
                 Módulos
               </p>
             )}
@@ -578,13 +578,13 @@ export function App() {
           {!sidebarCollapsed && (
             <div className="px-2.5 py-2 rounded-[4px] bg-[#141d26] border border-[var(--pf-rail-border)]">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#32b986]">
+                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-medium text-[#32b986]">
                   <span className="w-1.5 h-1.5 rounded-[1px] bg-[#32b986]" />
                   En línea
                 </span>
-                <span className="font-mono-tech text-[9px] text-[#6d7e8f]">TELEMETRÍA</span>
+                <span className="font-mono-tech text-[11px] text-[#97a7b7]">Activo</span>
               </div>
-              <p className="font-mono-tech text-[10px] text-[#9eb0c0] truncate mt-1">
+              <p className="font-mono-tech text-[11px] text-[#b7c5d3] truncate mt-1">
                 {session.user.email}
               </p>
             </div>
@@ -605,8 +605,8 @@ export function App() {
 
       {/* Main Content Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Utility Header (52px, flush hairline-bounded) */}
-        <header className="sticky top-0 z-30 h-[52px] bg-[#0e151b] md:bg-[var(--pf-surface)] text-[#edf1f5] md:text-[var(--pf-ink)] border-b border-[#212e3b] md:border-[var(--pf-border)] px-3 sm:px-6 flex items-center justify-between gap-3">
+        {/* Sticky Utility Header (48px, flush hairline-bounded) */}
+        <header className="sticky top-0 z-30 h-12 bg-[#0e151b] md:bg-[var(--pf-surface)] text-[#edf1f5] md:text-[var(--pf-ink)] border-b border-[#212e3b] md:border-[var(--pf-border)] px-3 sm:px-5 lg:px-6 2xl:px-8 flex items-center justify-between gap-3">
           {/* Mobile Brand */}
           <div className="flex items-center gap-2 md:hidden shrink-0">
             <BrandMark size={26} />
@@ -619,19 +619,39 @@ export function App() {
               <span className="w-1.5 h-1.5 rounded-[1px] bg-[var(--pf-brand)] shrink-0" />
               <span className="font-semibold text-[var(--pf-ink)] truncate">{activeNavLabel}</span>
               <span className="text-[var(--pf-border-strong)]">/</span>
-              <span className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)] truncate">
+              <span
+                className={`font-mono-tech text-[11px] truncate ${
+                  companyFilter === 'ALL'
+                    ? 'text-[var(--pf-ink-muted)]'
+                    : 'text-[var(--pf-brand)] font-semibold'
+                }`}
+              >
                 {companyScopeLabel}
               </span>
+              {companyFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCompanyFilter('ALL');
+                    setSelectedVehicleId(null);
+                    setSelectedDriverId(null);
+                  }}
+                  title="Quitar filtro de empresa y ver toda la flota"
+                  className="text-[11px] font-medium px-2 py-0.5 rounded-[2px] bg-[var(--pf-brand-soft)] text-[var(--pf-brand)] border border-[var(--pf-brand-border)] hover:opacity-80 transition cursor-pointer shrink-0"
+                >
+                  Ver todas ×
+                </button>
+              )}
             </div>
 
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-[4px] bg-[var(--pf-inset-subtle)] hover:bg-[var(--pf-inset)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] text-xs w-64 lg:w-72 transition cursor-pointer"
+              className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-[4px] bg-[var(--pf-inset-subtle)] hover:bg-[var(--pf-inset)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] text-[13px] w-64 lg:w-72 transition cursor-pointer"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
               <span className="flex-1 text-left truncate">Buscar patente, chofer, OT...</span>
-              <kbd className="font-mono-tech px-1.5 py-0.5 rounded-[3px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[10px] font-medium text-[var(--pf-ink-secondary)]">
+              <kbd className="font-mono-tech px-1.5 py-0.5 rounded-[3px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[11px] font-medium text-[var(--pf-ink-secondary)]">
                 Ctrl K
               </kbd>
             </button>
@@ -734,8 +754,8 @@ export function App() {
           })}
         </div>
 
-        {/* Workspace Container — Wide Editorial Proportions */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 max-w-[1360px] w-full mx-auto">
+        {/* Workspace Container — Desktop-First Fluid Grid (1366 / 1440 / 1920px) */}
+        <main className="flex-1 px-4 sm:px-5 lg:px-6 2xl:px-8 py-4 lg:py-5 pb-24 md:pb-8 max-w-[1780px] w-full mx-auto">
           <AnimatePresence mode="wait">
             <motion.div
               key={`${tab}-${companyFilter}`}
@@ -884,8 +904,8 @@ export function App() {
                 key={item.key}
                 type="button"
                 onClick={() => handleNavClick(item.key)}
-                className={`relative py-2.5 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
-                  active ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-ink-muted)]'
+                className={`relative py-2.5 flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition ${
+                  active ? 'text-[var(--pf-ink)] font-semibold' : 'text-[var(--pf-ink-muted)]'
                 }`}
               >
                 {active && (
@@ -894,7 +914,7 @@ export function App() {
                 <span className="relative">
                   <Icon className="w-[18px] h-[18px]" />
                   {item.badge && item.badge > 0 ? (
-                    <span className="font-mono-tech absolute -top-1 -right-2 min-w-[14px] h-[14px] px-1 rounded-[2px] bg-[var(--pf-danger)] text-white text-[9px] font-bold flex items-center justify-center">
+                    <span className="font-mono-tech absolute -top-1 -right-2 min-w-[15px] h-[15px] px-1 rounded-[2px] bg-[var(--pf-danger)] text-white text-[10px] font-semibold flex items-center justify-center">
                       {item.badge}
                     </span>
                   ) : null}

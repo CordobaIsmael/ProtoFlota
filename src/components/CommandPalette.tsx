@@ -298,25 +298,21 @@ export function CommandPalette({
                       }`}
                     >
                       {active && (
-                        <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-[var(--pf-accent)]" />
+                        <span className="absolute left-0 top-0 bottom-0 w-[2.5px] bg-[var(--pf-brand)]" />
                       )}
-                      <div
-                        className={`w-8 h-8 rounded-[4px] border flex items-center justify-center shrink-0 ${
-                          active
-                            ? 'bg-[var(--pf-ink)] text-[var(--pf-surface)] border-[var(--pf-ink)]'
-                            : 'bg-[var(--pf-inset-subtle)] text-[var(--pf-ink-muted)] border-[var(--pf-border)]'
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          active ? 'text-[var(--pf-brand)]' : 'text-[var(--pf-ink-muted)]'
                         }`}
-                      >
-                        <Icon className="w-4 h-4" />
-                      </div>
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-xs sm:text-[13px] text-[var(--pf-ink)] truncate">
+                          <span className="font-semibold text-[13px] text-[var(--pf-ink)] truncate">
                             {item.title}
                           </span>
                           <MetaTag>{item.group}</MetaTag>
                         </div>
-                        <p className="text-[11px] text-[var(--pf-ink-muted)] truncate mt-0.5">
+                        <p className="text-xs text-[var(--pf-ink-muted)] truncate mt-0.5">
                           {item.subtitle}
                         </p>
                       </div>
@@ -326,7 +322,7 @@ export function CommandPalette({
               )}
             </div>
 
-            <div className="px-4 py-2 bg-[var(--pf-inset-subtle)] border-t border-[var(--pf-border)] flex items-center justify-between font-mono-tech text-[10px] text-[var(--pf-ink-muted)]">
+            <div className="px-4 py-2 bg-[var(--pf-inset-subtle)] border-t border-[var(--pf-border)] flex items-center justify-between font-mono-tech text-[11px] text-[var(--pf-ink-muted)]">
               <span>↑↓ navegar · ↵ ejecutar · esc cerrar</span>
               <span className="uppercase tracking-wider text-[var(--pf-accent)] font-semibold">
                 Comando Rápido

@@ -15,7 +15,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'bg-[var(--pf-ink)] text-[var(--pf-surface)] border border-transparent hover:opacity-90 font-semibold',
   secondary:
-    'bg-[var(--pf-surface)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] hover:bg-[var(--pf-inset-subtle)] hover:border-[var(--pf-ink-muted)] font-semibold',
+    'bg-[var(--pf-surface)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] hover:bg-[var(--pf-inset-subtle)] hover:border-[var(--pf-ink-muted)] font-medium',
   tertiary:
     'bg-transparent text-[var(--pf-ink-secondary)] border border-transparent hover:bg-[var(--pf-inset)] hover:text-[var(--pf-ink)] font-medium',
   danger:
@@ -25,12 +25,12 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   accent:
     'bg-[var(--pf-ok)] text-white border border-transparent hover:opacity-90 font-semibold',
   warning:
-    'bg-[var(--pf-warn-soft)] text-[var(--pf-warn)] border border-[var(--pf-warn-border)] hover:opacity-90 font-semibold',
+    'bg-[var(--pf-warn-soft)] text-[var(--pf-warn)] border border-[var(--pf-warn-border)] hover:opacity-90 font-medium',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: 'h-7 px-2.5 text-xs gap-1.5',
-  md: 'h-9 px-3.5 text-xs gap-1.5',
+  md: 'h-9 px-3.5 text-[13px] gap-1.5',
   lg: 'h-10 px-4 text-sm gap-2',
 };
 

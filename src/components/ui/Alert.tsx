@@ -48,15 +48,15 @@ export function AlertBanner({
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
-      className={`p-3.5 rounded-[4px] border border-l-[3px] text-xs space-y-2.5 ${wrap} ${className}`}
+      className={`p-3.5 rounded-[4px] border border-l-[3px] text-[13px] space-y-2.5 ${wrap} ${className}`}
     >
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0">
           <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${titleColor}`} />
-          <div className="min-w-0 space-y-0.5">
-            {title && <p className={`font-bold text-xs sm:text-[13px] ${titleColor}`}>{title}</p>}
+          <div className="min-w-0 space-y-1">
+            {title && <p className={`font-semibold text-[13.5px] leading-snug ${titleColor}`}>{title}</p>}
             {children && (
-              <div className={`${title ? 'text-[var(--pf-ink-secondary)]' : `${titleColor} font-medium`} leading-snug`}>
+              <div className={`${title ? 'text-[var(--pf-ink-secondary)]' : `${titleColor} font-medium`} leading-relaxed`}>
                 {children}
               </div>
             )}

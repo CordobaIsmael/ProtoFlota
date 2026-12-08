@@ -34,11 +34,11 @@
   --pf-rail-elevated: #17212b;
   --pf-rail-border: #212e3b;
 
-  /* Ink Hierarchy */
+  /* Ink Hierarchy — WCAG AA/AAA calibrated for desktop readability */
   --pf-ink: #0e151b;
-  --pf-ink-secondary: #3b4754;
-  --pf-ink-muted: #606e7c;
-  --pf-ink-faint: #8492a0;
+  --pf-ink-secondary: #2c3845;
+  --pf-ink-muted: #4e5d6c;
+  --pf-ink-faint: #637282;
 
   /* Borders & Hairlines */
   --pf-border: #d5dce3;
@@ -104,11 +104,11 @@ html.dark {
   --pf-rail-elevated: #121b24;
   --pf-rail-border: #1d2936;
 
-  /* Ink Hierarchy */
-  --pf-ink: #edf1f5;
-  --pf-ink-secondary: #a8b5c2;
-  --pf-ink-muted: #768594;
-  --pf-ink-faint: #536270;
+  /* Ink Hierarchy — WCAG AA/AAA calibrated for night dispatch */
+  --pf-ink: #f0f4f8;
+  --pf-ink-secondary: #c2cdd8;
+  --pf-ink-muted: #94a3b3;
+  --pf-ink-faint: #7a8b9c;
 
   /* Borders & Hairlines */
   --pf-border: #202c39;
@@ -198,10 +198,12 @@ html.dark {
     outline-offset: 1px;
   }
 
-  /* Consistent tabular ledger polish */
+  /* Consistent tabular ledger polish — crisp sentence-case column headers */
   table thead th {
-    font-family: var(--font-mono);
-    letter-spacing: 0.1em;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
   }
 
   table tbody tr.cursor-pointer:hover {
@@ -221,11 +223,27 @@ html.dark {
 
 .pf-eyebrow {
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.12em;
+  font-size: 0.6875rem; /* 11px — strictly for brief structural eyebrows */
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  color: var(--pf-ink-muted);
+}
+
+.pf-label {
+  font-family: var(--font-sans);
+  font-size: 0.78125rem; /* 12.5px — comfortable sentence-case form labels */
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--pf-ink-secondary);
+}
+
+.pf-col-header {
+  font-family: var(--font-sans);
+  font-size: 0.75rem; /* 12px — crisp sentence-case table headers */
+  font-weight: 500;
+  line-height: 1.3;
   color: var(--pf-ink-muted);
 }
 
@@ -235,8 +253,8 @@ html.dark {
   color: var(--pf-ink);
   border: 1px solid var(--pf-border-strong);
   border-radius: var(--pf-radius-sm);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
+  font-size: 0.84375rem; /* 13.5px — comfortable input legibility */
+  line-height: 1.375rem;
   transition: border-color 110ms ease, box-shadow 110ms ease, background-color 110ms ease;
 }
 

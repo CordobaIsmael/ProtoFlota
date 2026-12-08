@@ -3,13 +3,11 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  ClipboardList,
   Copy,
   Edit3,
   ExternalLink,
   FileStack,
   FileText,
-  History,
   Layers,
   MessageCircle,
   Phone,
@@ -46,6 +44,7 @@ import {
   Button,
   ChoiceOption,
   CompanyMarker,
+  ConfirmDialog,
   EmptyState,
   Field,
   IconButton,
@@ -103,6 +102,10 @@ export function DriversTab({
     driver: Driver;
     item: EvaluatedItem;
   } | null>(null);
+  const [confirmDeleteDriver, setConfirmDeleteDriver] = useState<Driver | null>(null);
+  const [deletingDriver, setDeletingDriver] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [quickPhoneError, setQuickPhoneError] = useState<string | null>(null);
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [quickPhone, setQuickPhone] = useState('');
   const [savingQuickPhone, setSavingQuickPhone] = useState(false);
@@ -236,9 +239,10 @@ export function DriversTab({
     pendingCount: number,
     openChatAfter: boolean
   ) {
+    setQuickPhoneError(null);
     const normalized = cleanWhatsAppPhone(quickPhone);
     if (!normalized || normalized.length < 10) {
-      alert('Ingresá un número de WhatsApp válido con código de área (ej. 291 516-1388).');
+      setQuickPhoneError('Ingresá un número de WhatsApp válido con código de área (ej. 291 516-1388).');
       return;
     }
     setSavingQuickPhone(true);
@@ -266,19 +270,27 @@ export function DriversTab({
     await onReload();
   }
 
-  async function handleDeleteDriver(driver: Driver) {
-    if (!confirm(`¿Eliminar a ${driver.full_name} y toda su documentación?`)) return;
-    const orphanPaths = documents
-      .filter((d) => d.driver_id === driver.id && d.file_path)
-      .map((d) => d.file_path);
-    const { error } = await supabase.from('drivers').delete().eq('id', driver.id);
-    if (error) {
-      alert(`No se pudo eliminar el chofer: ${error.message}`);
-      return;
+  async function handleConfirmDeleteDriver() {
+    if (!confirmDeleteDriver) return;
+    setDeletingDriver(true);
+    setActionError(null);
+    try {
+      const orphanPaths = documents
+        .filter((d) => d.driver_id === confirmDeleteDriver.id && d.file_path)
+        .map((d) => d.file_path);
+      const { error } = await supabase.from('drivers').delete().eq('id', confirmDeleteDriver.id);
+      if (error) {
+        setActionError(`No se pudo eliminar el chofer: ${error.message}`);
+        setConfirmDeleteDriver(null);
+        return;
+      }
+      await removeUnreferencedComplianceFiles(orphanPaths);
+      setConfirmDeleteDriver(null);
+      onSelectDriver(null);
+      await onReload();
+    } finally {
+      setDeletingDriver(false);
     }
-    await removeUnreferencedComplianceFiles(orphanPaths);
-    onSelectDriver(null);
-    await onReload();
   }
 
   const selectedDriver = selectedDriverId
@@ -448,10 +460,21 @@ export function DriversTab({
     const driverOts = workOrders.filter((ot) => ot.driver_id === selectedDriver.id);
     const missingClause = ev.items.find((i) => i.status === 'SIN_CLAUSULA');
     const tone = complianceStatusToTone(ev.aptitude);
+    const itemRank: Record<EvaluatedItem['status'], number> = {
+      SIN_CLAUSULA: 0,
+      VENCIDO: 1,
+      FALTANTE: 2,
+      POR_VENCER: 3,
+      VIGENTE: 4,
+    };
+    const sortedItems = ev.items.slice().sort((a, b) => itemRank[a.status] - itemRank[b.status]);
+    const blockingItemsCount = ev.items.filter(
+      (i) => i.status === 'VENCIDO' || i.status === 'FALTANTE' || i.status === 'SIN_CLAUSULA'
+    ).length;
 
     return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--pf-border)] pb-4 flex-wrap">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--pf-border)] pb-3 flex-wrap">
           <Button variant="tertiary" size="sm" className="-ml-2.5" onClick={() => onSelectDriver(null)}>
             <ArrowLeft className="w-4 h-4" />
             Volver a Choferes
@@ -463,16 +486,16 @@ export function DriversTab({
               onClick={() => onOpenPdfBundle({ driverId: selectedDriver.id })}
             >
               <FileStack className="w-3.5 h-3.5" />
-              PDF Legajo
+              Carpeta PDF
             </Button>
             <Button variant="secondary" size="sm" onClick={() => openEditDriver(selectedDriver)}>
               <Edit3 className="w-3.5 h-3.5" />
-              Editar
+              Editar chofer
             </Button>
             <IconButton
               variant="danger-ghost"
               size="sm"
-              onClick={() => handleDeleteDriver(selectedDriver)}
+              onClick={() => setConfirmDeleteDriver(selectedDriver)}
               title="Eliminar chofer"
             >
               <Trash2 className="w-4 h-4" />
@@ -480,20 +503,35 @@ export function DriversTab({
           </div>
         </div>
 
+        {actionError && (
+          <AlertBanner tone="danger" onDismiss={() => setActionError(null)}>
+            {actionError}
+          </AlertBanner>
+        )}
+
         {missingClause && (
           <AlertBanner
             tone="warn"
             title="Falta Cláusula de No Repetición a favor de Interprovincial"
           >
-            El seguro de accidentes personales fue cargado, pero todavía no se verificó la cláusula obligatoria. Tocá el ítem en el checklist para revisarlo y tildarlo.
+            El seguro de accidentes personales fue cargado, pero todavía no se verificó la cláusula obligatoria. Hacé clic en el primer ítem del checklist para revisarlo y tildarlo.
           </AlertBanner>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left 5 Columns: Driver Spec Sheet + WhatsApp Console + Audit Log */}
-          <aside className="lg:col-span-5 space-y-5">
+        {!missingClause && ev.aptitude === 'NO_APTO' && (
+          <AlertBanner
+            tone="danger"
+            title={`Chofer NO APTO para ruta (${blockingItemsCount} requisito${blockingItemsCount === 1 ? '' : 's'} bloqueante${blockingItemsCount === 1 ? '' : 's'})`}
+          >
+            Podés cargar los documentos recibidos haciendo clic en los ítems rojos de abajo, o reclamarle el listado de faltantes por WhatsApp desde el panel izquierdo.
+          </AlertBanner>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Sticky Columns: Driver Spec Sheet + WhatsApp Console + Audit Log */}
+          <aside className="lg:col-span-5 2xl:col-span-4 lg:sticky lg:top-[64px] space-y-4">
             <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)]">
-              <div className="p-5 border-b border-[var(--pf-divider)] space-y-3">
+              <div className="p-4 border-b border-[var(--pf-divider)] space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -510,8 +548,8 @@ export function DriversTab({
                 </div>
 
                 <div className="pt-1 space-y-1.5">
-                  <div className="flex justify-between items-baseline text-[11px]">
-                    <span className="pf-eyebrow">Progreso para APTO</span>
+                  <div className="flex justify-between items-baseline text-xs">
+                    <span className="font-medium text-[var(--pf-ink-secondary)]">Progreso para APTO</span>
                     <span className="font-mono-tech font-semibold text-[var(--pf-ink)]">
                       {ev.completedMandatory}/{ev.totalMandatory} ({ev.progressPercent}%)
                     </span>
@@ -621,9 +659,12 @@ export function DriversTab({
                     </button>
                   </div>
                   {cleanWhatsAppPhone(quickPhone).length >= 10 && (
-                    <p className="font-mono-tech text-[10px] text-[#32b986]">
+                    <p className="font-mono-tech text-[11px] text-[#32b986]">
                       Destino directo: +{cleanWhatsAppPhone(quickPhone)}
                     </p>
+                  )}
+                  {quickPhoneError && (
+                    <p className="text-[11px] font-medium text-[#eb5e54]">{quickPhoneError}</p>
                   )}
                 </div>
               ) : (
@@ -660,7 +701,6 @@ export function DriversTab({
               <div className="space-y-2 pt-2">
                 <SectionHeader
                   title="Historial de Avisos Enviados"
-                  icon={<History className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />}
                   meta={driverLogs.length}
                 />
                 <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
@@ -685,8 +725,8 @@ export function DriversTab({
             )}
           </aside>
 
-          {/* Right 7 Columns: Open Hairline Checklist + Coupled OTs */}
-          <div className="lg:col-span-7 space-y-8">
+          {/* Right Columns: Compact Checklist (2-col on 1920px) + Coupled OTs */}
+          <div className="lg:col-span-7 2xl:col-span-8 space-y-6">
             <section className="space-y-3">
               <SectionHeader
                 eyebrow={`Cumplimiento · Modalidad ${selectedDriver.employment_type}`}
@@ -694,8 +734,8 @@ export function DriversTab({
                 meta="Tocá para editar"
               />
 
-              <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
-                {ev.items.map((item) => {
+              <div className="grid grid-cols-1 2xl:grid-cols-2 gap-x-6 border-b border-[var(--pf-border)]">
+                {sortedItems.map((item) => {
                   const itemTone = complianceStatusToTone(item.status);
                   const rail =
                     itemTone === 'ok'
@@ -703,12 +743,20 @@ export function DriversTab({
                       : itemTone === 'warn'
                         ? 'border-l-[var(--pf-warn)]'
                         : 'border-l-[var(--pf-danger)]';
+                  const actionHint =
+                    item.status === 'SIN_CLAUSULA'
+                      ? 'Verificar cláusula →'
+                      : item.status === 'FALTANTE'
+                        ? 'Cargar →'
+                        : item.status === 'VENCIDO' || item.status === 'POR_VENCER'
+                          ? 'Renovar →'
+                          : 'Ver / Editar';
                   return (
                     <button
                       key={item.requirement.id}
                       type="button"
                       onClick={() => setActiveDocEdit({ driver: selectedDriver, item })}
-                      className={`w-full text-left pl-3.5 pr-2 py-3.5 hover:bg-[var(--pf-surface)] transition flex items-start justify-between gap-3 border-l-[3px] ${rail} cursor-pointer`}
+                      className={`group w-full text-left pl-3 pr-2 py-2.5 border-t border-[var(--pf-divider)] hover:bg-[var(--pf-surface)] transition flex items-start justify-between gap-3 border-l-[3px] ${rail} cursor-pointer`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -722,14 +770,19 @@ export function DriversTab({
                             </MetaTag>
                           )}
                         </div>
-                        <p className="text-xs text-[var(--pf-ink-secondary)] mt-0.5">{item.reason}</p>
-                        <p className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--pf-ink-faint)] mt-1">
-                          Responsable: {item.requirement.responsibility.replace('_', ' ')}
+                        <p className="text-xs text-[var(--pf-ink-secondary)] mt-0.5 leading-snug">{item.reason}</p>
+                        <p className="text-xs text-[var(--pf-ink-muted)] mt-1">
+                          Responsable: {item.requirement.responsibility.replace('_', ' ').toLowerCase()}
                         </p>
                       </div>
-                      <StatusBadge tone={itemTone} showDot={false}>
-                        {statusLabel(item.status)}
-                      </StatusBadge>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <StatusBadge tone={itemTone} showDot={false}>
+                          {statusLabel(item.status)}
+                        </StatusBadge>
+                        <span className="font-mono-tech text-[11px] font-medium text-[var(--pf-ink-muted)] group-hover:text-[var(--pf-brand)] transition-colors">
+                          {actionHint}
+                        </span>
+                      </div>
                     </button>
                   );
                 })}
@@ -739,7 +792,6 @@ export function DriversTab({
             <section className="space-y-3">
               <SectionHeader
                 title="Órdenes de Trabajo del Chofer"
-                icon={<ClipboardList className="w-3.5 h-3.5 text-[var(--pf-accent)]" />}
                 meta={driverOts.length}
               />
 
@@ -803,14 +855,39 @@ export function DriversTab({
         )}
 
         {showDriverModal && renderDriverModal()}
+
+        {confirmDeleteDriver && (
+          <ConfirmDialog
+            tone="danger"
+            title={`Eliminar a ${confirmDeleteDriver.full_name}`}
+            description={
+              <>
+                Se eliminará el legajo de{' '}
+                <strong className="text-[var(--pf-ink)]">{confirmDeleteDriver.full_name}</strong>{' '}
+                (DNI <span className="font-mono-tech">{confirmDeleteDriver.dni}</span>).
+              </>
+            }
+            consequence="Esta acción es irreversible y borrará toda su documentación adjunta de la nube."
+            confirmLabel="Eliminar chofer"
+            busy={deletingDriver}
+            onConfirm={handleConfirmDeleteDriver}
+            onCancel={() => setConfirmDeleteDriver(null)}
+          />
+        )}
       </div>
     );
   }
 
-  // List view
-  const evaluated = drivers
+  // List view — summary metrics for instant situational awareness
+  const allEvaluated = drivers
     .filter((d) => d.onboarding_status !== 'BAJA')
-    .map((d) => ({ driver: d, eval: evaluateDriver(d, requirements, documents) }))
+    .map((d) => ({ driver: d, eval: evaluateDriver(d, requirements, documents) }));
+
+  const driversEnAltaCount = allEvaluated.filter((x) => x.driver.onboarding_status === 'EN_ALTA').length;
+  const driversNoAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'NO_APTO').length;
+  const driversAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'APTO').length;
+
+  const evaluated = allEvaluated
     .filter(({ driver, eval: ev }) => {
       if (filter === 'EN_ALTA' && driver.onboarding_status !== 'EN_ALTA') return false;
       if (filter === 'ACTIVO' && driver.onboarding_status !== 'ACTIVO') return false;
@@ -831,8 +908,10 @@ export function DriversTab({
       return a.eval.progressPercent - b.eval.progressPercent;
     });
 
+  const hasActiveFilters = filter !== 'ALL' || search.trim() !== '';
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         eyebrow="Personal Habilitado · Nómina y Terceros"
         title="Choferes y Altas"
@@ -852,13 +931,78 @@ export function DriversTab({
         }
       />
 
+      {/* Compact Onboarding Funnel Strip — reflects real driver readiness pipeline */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 border-y border-[var(--pf-border)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--pf-divider)]">
+        <button
+          type="button"
+          onClick={() => setFilter(filter === 'EN_ALTA' ? 'ALL' : 'EN_ALTA')}
+          className={`px-4 py-2.5 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+            filter === 'EN_ALTA' ? 'bg-[var(--pf-info-soft)]' : 'hover:bg-[var(--pf-surface)]'
+          }`}
+        >
+          <div>
+            <p className="text-xs font-medium text-[var(--pf-ink-secondary)]">
+              1 · En proceso de alta
+            </p>
+            <p className="text-xs text-[var(--pf-ink-muted)] mt-0.5">
+              Esperando legajo inicial
+            </p>
+          </div>
+          <span className="font-mono-tech text-2xl font-semibold text-[var(--pf-info)]">
+            {driversEnAltaCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFilter(filter === 'NO_APTO' ? 'ALL' : 'NO_APTO')}
+          className={`px-4 py-2.5 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+            filter === 'NO_APTO' ? 'bg-[var(--pf-danger-soft)]' : 'hover:bg-[var(--pf-surface)]'
+          }`}
+        >
+          <div>
+            <p className="text-xs font-medium text-[var(--pf-ink-secondary)]">
+              2 · Con bloqueos / faltantes
+            </p>
+            <p className="text-xs text-[var(--pf-ink-muted)] mt-0.5">
+              Reclamar documentación
+            </p>
+          </div>
+          <span className="font-mono-tech text-2xl font-semibold text-[var(--pf-danger)]">
+            {driversNoAptoCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFilter(filter === 'ACTIVO' ? 'ALL' : 'ACTIVO')}
+          className={`px-4 py-2.5 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+            filter === 'ACTIVO' ? 'bg-[var(--pf-ok-soft)]' : 'hover:bg-[var(--pf-surface)]'
+          }`}
+        >
+          <div>
+            <p className="text-xs font-medium text-[var(--pf-ink-secondary)]">
+              3 · Habilitados para ruta
+            </p>
+            <p className="text-xs text-[var(--pf-ink-muted)] mt-0.5">
+              {allEvaluated.length > 0
+                ? `${Math.round((driversAptoCount / allEvaluated.length) * 100)}% de ${allEvaluated.length} choferes`
+                : 'Sin choferes activos'}
+            </p>
+          </div>
+          <span className="font-mono-tech text-2xl font-semibold text-[var(--pf-ok)]">
+            {driversAptoCount}
+          </span>
+        </button>
+      </div>
+
       {/* Search + Recessed Segmented Filter */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <SearchInput
           value={search}
           onChange={setSearch}
           placeholder="Buscar por nombre, DNI o CUIT..."
-          className="flex-1 max-w-md"
+          className="flex-1 max-w-lg"
         />
 
         <div className="flex items-center overflow-x-auto pb-1 lg:pb-0">
@@ -879,13 +1023,30 @@ export function DriversTab({
 
       {/* Drivers Compliance Ledger */}
       {evaluated.length === 0 ? (
-        <EmptyState title="No hay choferes con ese filtro." />
+        <EmptyState
+          title="No hay choferes con ese filtro."
+          description="Probá limpiar la búsqueda o cambiar el estado seleccionado."
+          action={
+            hasActiveFilters ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setFilter('ALL');
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] overflow-hidden">
-          <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-4 py-2.5 bg-[var(--pf-inset-subtle)] border-b border-[var(--pf-border)] pf-eyebrow">
+          <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-4 py-2.5 bg-[var(--pf-inset-subtle)] border-b border-[var(--pf-border)] pf-col-header">
             <div className="col-span-3">Chofer / DNI</div>
             <div className="col-span-2">Empresa / Modalidad</div>
-            <div className="col-span-3">Cumplimiento Documental</div>
+            <div className="col-span-3">Cumplimiento documental</div>
             <div className="col-span-2">Reclamo WhatsApp</div>
             <div className="col-span-2 text-right">Aptitud</div>
           </div>
@@ -894,17 +1055,11 @@ export function DriversTab({
             {evaluated.map(({ driver, eval: ev }) => {
               const wa = buildDriverWhatsAppMessage(driver, ev);
               const tone = complianceStatusToTone(ev.aptitude);
-              const rail =
-                tone === 'ok'
-                  ? 'border-l-[var(--pf-ok)]'
-                  : tone === 'warn'
-                    ? 'border-l-[var(--pf-warn)]'
-                    : 'border-l-[var(--pf-danger)]';
 
               return (
                 <div
                   key={driver.id}
-                  className={`px-4 py-3.5 hover:bg-[var(--pf-surface-hover)] transition border-l-[3px] ${rail} grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-center`}
+                  className="pf-ledger-row px-4 py-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:gap-4 items-center"
                 >
                   <button
                     type="button"
@@ -923,7 +1078,7 @@ export function DriversTab({
                           </MetaTag>
                         )}
                       </div>
-                      <p className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
+                      <p className="font-mono-tech text-xs text-[var(--pf-ink-muted)] mt-0.5">
                         DNI {driver.dni}
                       </p>
                     </div>

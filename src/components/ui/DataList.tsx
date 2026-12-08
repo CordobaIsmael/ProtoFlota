@@ -20,26 +20,26 @@ export function PageHeader({
 }) {
   return (
     <div
-      className={`relative border-b border-[var(--pf-border)] ${bottomSlot ? 'space-y-4' : 'pb-5'}`}
+      className={`relative border-b border-[var(--pf-border)] ${bottomSlot ? 'space-y-3' : 'pb-3.5'}`}
     >
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="pf-eyebrow inline-flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-[1px] bg-[var(--pf-brand)] shrink-0" />
             <span>{eyebrow}</span>
           </p>
-          <div className="flex items-baseline gap-2.5 mt-1.5 flex-wrap">
-            <h2 className="text-2xl sm:text-[28px] font-bold tracking-[-0.028em] text-[var(--pf-ink)] leading-tight">
+          <div className="flex items-baseline gap-2.5 mt-1 flex-wrap">
+            <h2 className="text-[22px] sm:text-2xl font-semibold tracking-[-0.025em] text-[var(--pf-ink)] leading-tight">
               {title}
             </h2>
             {count !== undefined && (
-              <span className="font-mono-tech text-xs font-semibold text-[var(--pf-ink-muted)]">
+              <span className="font-mono-tech text-[13px] font-medium text-[var(--pf-ink-muted)]">
                 [{count}]
               </span>
             )}
           </div>
           {description && (
-            <p className="text-xs text-[var(--pf-ink-muted)] mt-1 leading-relaxed">{description}</p>
+            <p className="text-[13px] text-[var(--pf-ink-muted)] mt-1 leading-relaxed">{description}</p>
           )}
         </div>
         {actions && <div className="flex items-center gap-2 shrink-0 flex-wrap">{actions}</div>}
@@ -70,7 +70,7 @@ export function SectionHeader({
   icon?: ReactNode;
 }) {
   return (
-    <div className="flex items-end justify-between gap-3 border-b border-[var(--pf-border)] pb-2.5">
+    <div className="flex items-end justify-between gap-3 border-b border-[var(--pf-border)] pb-2">
       <div className="min-w-0">
         {eyebrow && (
           <p className="pf-eyebrow flex items-center gap-1.5">
@@ -78,13 +78,13 @@ export function SectionHeader({
             {eyebrow}
           </p>
         )}
-        <h3 className="text-[15px] font-bold tracking-[-0.015em] text-[var(--pf-ink)] mt-0.5 flex items-center gap-1.5">
+        <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--pf-ink)] mt-0.5 flex items-center gap-1.5">
           {!eyebrow && icon}
           {title}
         </h3>
       </div>
       {meta && (
-        <span className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)] shrink-0">
+        <span className="font-mono-tech text-xs text-[var(--pf-ink-muted)] shrink-0">
           {meta}
         </span>
       )}
@@ -99,20 +99,23 @@ export function EmptyState({
   icon,
   title,
   description,
+  action,
 }: {
   icon?: ReactNode;
   title: string;
   description?: ReactNode;
+  action?: ReactNode;
 }) {
   return (
-    <div className="border-y border-dashed border-[var(--pf-border-strong)] py-10 px-6 text-center space-y-1.5">
-      {icon && <div className="flex justify-center text-[var(--pf-ink-faint)] mb-2">{icon}</div>}
+    <div className="border-y border-dashed border-[var(--pf-border-strong)] py-9 px-6 text-center space-y-2">
+      {icon && <div className="flex justify-center text-[var(--pf-ink-faint)] mb-1">{icon}</div>}
       <p className="text-sm font-semibold text-[var(--pf-ink)]">{title}</p>
       {description && (
-        <p className="text-xs text-[var(--pf-ink-muted)] max-w-md mx-auto leading-relaxed">
+        <p className="text-[13px] text-[var(--pf-ink-muted)] max-w-md mx-auto leading-relaxed">
           {description}
         </p>
       )}
+      {action && <div className="pt-2 flex justify-center">{action}</div>}
     </div>
   );
 }
@@ -177,10 +180,10 @@ export function SidebarNavItem({
       aria-current={active ? 'page' : undefined}
       className={`relative w-full h-9 flex items-center ${
         collapsed ? 'justify-center px-0' : 'justify-between px-3'
-      } rounded-[4px] text-[13px] transition-colors duration-100 cursor-pointer ${
+      } rounded-[4px] text-[13.5px] transition-colors duration-100 cursor-pointer ${
         active
           ? 'bg-[var(--pf-rail-elevated)] text-white font-semibold'
-          : 'text-[#9aa4ae] hover:text-[#eef1f3] hover:bg-white/5 font-medium'
+          : 'text-[#b7c5d3] hover:text-white hover:bg-white/6 font-medium'
       }`}
     >
       {active && (
@@ -188,7 +191,7 @@ export function SidebarNavItem({
       )}
       <span className="flex items-center gap-2.5 min-w-0">
         <span className="relative">
-          <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#e69422]' : 'text-[#738496]'}`} />
+          <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#e69422]' : 'text-[#8ea0b2]'}`} />
           {collapsed && badge && badge > 0 ? (
             <span className="absolute -top-1 -right-1 w-2 h-2 rounded-[1px] bg-[#eb5e54]" />
           ) : null}
@@ -198,10 +201,10 @@ export function SidebarNavItem({
 
       {!collapsed && badge && badge > 0 ? (
         <span
-          className={`font-mono-tech px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold ${
+          className={`font-mono-tech px-1.5 py-0.5 rounded-[2px] text-[11px] font-semibold ${
             active
               ? 'bg-[#eb5e54] text-white'
-              : 'bg-[#eb5e54]/20 text-[#f58c84] border border-[#eb5e54]/30'
+              : 'bg-[#eb5e54]/20 text-[#ff9f98] border border-[#eb5e54]/35'
           }`}
         >
           {badge}

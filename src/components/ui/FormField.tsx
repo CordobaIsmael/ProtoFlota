@@ -23,11 +23,11 @@ export function Field({
   return (
     <div className={`space-y-1.5 ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <label className="block pf-eyebrow">{label}</label>
+        <label className="block pf-label">{label}</label>
         {rightSlot}
       </div>
       {children}
-      {hint && <p className="text-[11px] text-[var(--pf-ink-muted)] leading-snug">{hint}</p>}
+      {hint && <p className="text-xs text-[var(--pf-ink-muted)] leading-relaxed">{hint}</p>}
     </div>
   );
 }
@@ -118,9 +118,9 @@ export function FileDropzone({
   return (
     <label className="flex flex-col items-center justify-center gap-1.5 p-4 border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-inset-subtle)] rounded-[4px] cursor-pointer hover:border-[var(--pf-ink)] hover:bg-[var(--pf-inset)]/60 transition">
       {icon ?? <Upload className="w-4 h-4 text-[var(--pf-ink-muted)]" />}
-      <span className="text-xs font-medium text-[var(--pf-ink)] text-center">{title}</span>
+      <span className="text-[13px] font-medium text-[var(--pf-ink)] text-center">{title}</span>
       {subtitle && (
-        <span className="text-[11px] text-[var(--pf-ink-muted)] text-center leading-snug">
+        <span className="text-xs text-[var(--pf-ink-muted)] text-center leading-relaxed">
           {subtitle}
         </span>
       )}
@@ -144,10 +144,10 @@ export function ChoiceOption({
     <button
       type="button"
       onClick={onClick}
-      className={`h-9 px-3 rounded-[4px] text-xs font-semibold border transition-colors duration-100 cursor-pointer ${
+      className={`h-9 px-3 rounded-[4px] text-[13px] border transition-colors duration-100 cursor-pointer ${
         active
-          ? 'bg-[var(--pf-ink)] text-[var(--pf-surface)] border-[var(--pf-ink)]'
-          : 'bg-[var(--pf-surface)] text-[var(--pf-ink-secondary)] border-[var(--pf-border-strong)] hover:bg-[var(--pf-inset-subtle)] hover:text-[var(--pf-ink)]'
+          ? 'bg-[var(--pf-ink)] text-[var(--pf-surface)] border-[var(--pf-ink)] font-semibold'
+          : 'bg-[var(--pf-surface)] text-[var(--pf-ink-secondary)] border-[var(--pf-border-strong)] hover:bg-[var(--pf-inset-subtle)] hover:text-[var(--pf-ink)] font-medium'
       } ${className}`}
     >
       {children}

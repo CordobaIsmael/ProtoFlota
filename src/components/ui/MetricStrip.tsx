@@ -83,21 +83,21 @@ export function MetricCell({
         )
       )}
       <div className="flex items-center justify-between gap-2">
-        <span className="pf-eyebrow">{label}</span>
+        <span className="text-xs font-medium text-[var(--pf-ink-secondary)]">{label}</span>
         {icon && <span className={`shrink-0 ${VALUE_COLOR[tone]}`}>{icon}</span>}
       </div>
       <p
-        className={`font-mono-tech text-2xl sm:text-[32px] font-semibold tracking-tight leading-none mt-2 truncate ${VALUE_COLOR[tone]}`}
+        className={`font-mono-tech text-2xl sm:text-[28px] font-semibold tracking-tight leading-none mt-2 truncate ${VALUE_COLOR[tone]}`}
       >
         {value}
         {denominator !== undefined && (
-          <span className="text-base sm:text-lg font-normal text-[var(--pf-ink-faint)]">
+          <span className="text-sm sm:text-base font-normal text-[var(--pf-ink-muted)]">
             /{denominator}
           </span>
         )}
       </p>
       {(caption || onClick) && (
-        <div className="flex items-center justify-between gap-2 mt-2 text-[11px] text-[var(--pf-ink-muted)]">
+        <div className="flex items-center justify-between gap-2 mt-1.5 text-xs text-[var(--pf-ink-muted)]">
           <span className="truncate">{caption}</span>
           {onClick && (
             <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -112,12 +112,12 @@ export function MetricCell({
       <button
         type="button"
         onClick={onClick}
-        className="group relative text-left px-4 py-4 sm:px-5 sm:py-4.5 hover:bg-[var(--pf-surface)] transition-colors duration-100 cursor-pointer min-w-0"
+        className="group relative text-left px-3.5 py-3 sm:px-4 sm:py-3.5 hover:bg-[var(--pf-surface)] transition-colors duration-100 cursor-pointer min-w-0"
       >
         {content}
       </button>
     );
   }
 
-  return <div className="relative px-4 py-4 sm:px-5 sm:py-4.5 min-w-0">{content}</div>;
+  return <div className="relative px-3.5 py-3 sm:px-4 sm:py-3.5 min-w-0">{content}</div>;
 }

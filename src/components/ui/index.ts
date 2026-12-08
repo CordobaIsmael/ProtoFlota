@@ -1,5 +1,6 @@
 export { AlertBanner, type AlertBannerProps, type AlertTone } from './Alert';
 export { BrandMark } from './BrandMark';
+export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export {
   CompanyMarker,
   MetaTag,

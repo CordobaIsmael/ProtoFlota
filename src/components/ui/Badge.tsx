@@ -61,7 +61,7 @@ export function StatusBadge({
   const s = TONE_STYLE[tone];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-mono-tech px-2 py-0.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-[0.06em] border whitespace-nowrap shrink-0 ${s.wrap} ${className}`}
+      className={`inline-flex items-center gap-1.5 font-mono-tech px-2 py-0.5 rounded-[2px] text-[11px] font-semibold uppercase tracking-[0.04em] border whitespace-nowrap shrink-0 ${s.wrap} ${className}`}
     >
       {showDot && <span className={`w-1.5 h-1.5 rounded-[1px] shrink-0 ${s.dot}`} />}
       {children}
@@ -89,7 +89,7 @@ export function MetaTag({ children, variant = 'default', className = '' }: MetaT
 
   return (
     <span
-      className={`inline-flex items-center gap-1 font-mono-tech px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-[0.04em] border whitespace-nowrap shrink-0 ${styles} ${className}`}
+      className={`inline-flex items-center gap-1 font-mono-tech px-1.5 py-0.5 rounded-[2px] text-[11px] font-medium border whitespace-nowrap shrink-0 ${styles} ${className}`}
     >
       {children}
     </span>
@@ -109,7 +109,7 @@ export function CompanyMarker({
   const isOtapeya = company === 'OTAPEYA';
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--pf-ink-secondary)] whitespace-nowrap ${className}`}
+      className={`inline-flex items-center gap-1.5 text-xs font-medium text-[var(--pf-ink-secondary)] whitespace-nowrap ${className}`}
     >
       <span
         className={`w-1.5 h-1.5 rounded-[1px] shrink-0 ${
