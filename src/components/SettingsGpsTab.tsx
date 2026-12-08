@@ -7,7 +7,6 @@ import {
   Save,
   Settings2,
   Sliders,
-  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type {
@@ -17,6 +16,23 @@ import type {
   Responsibility,
   Vehicle,
 } from '../types/fleet';
+import {
+  AlertBanner,
+  Button,
+  Field,
+  MetaTag,
+  MetricCell,
+  MetricStrip,
+  Modal,
+  ModalFooter,
+  PageHeader,
+  SectionHeader,
+  SelectInput,
+  StatusBadge,
+  TabBar,
+  TextArea,
+  TextInput,
+} from './ui';
 
 interface SettingsGpsTabProps {
   vehicles: Vehicle[];
@@ -169,85 +185,93 @@ export function SettingsGpsTab({
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex rounded-2xl bg-white border border-slate-200 p-1">
-        <button
-          type="button"
-          onClick={() => setSubTab('gps')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            subTab === 'gps' ? 'bg-slate-900 text-white' : 'text-slate-600'
-          }`}
-        >
-          <Radio className="w-4 h-4" />
-          GPS (Megatrans + GlobalGPS)
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('requirements')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            subTab === 'requirements' ? 'bg-slate-900 text-white' : 'text-slate-600'
-          }`}
-        >
-          <Sliders className="w-4 h-4" />
-          Matriz de Requisitos
-        </button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Integraciones y Reglas de Negocio"
+        title={subTab === 'gps' ? 'Telemetría GPS' : 'Matriz de Requisitos'}
+        description={
+          subTab === 'gps'
+            ? 'Configuración de endpoints Megatrans y GlobalGPS y mapeo de equipos por unidad.'
+            : 'Activá, desactivá o agregá requisitos documentales según normativa o clientes.'
+        }
+        actions={
+          subTab === 'requirements' ? (
+            <Button variant="primary" size="md" onClick={() => setShowNewReq(true)}>
+              <Plus className="w-3.5 h-3.5" />
+              Nuevo Requisito
+            </Button>
+          ) : undefined
+        }
+        bottomSlot={
+          <TabBar
+            value={subTab}
+            onChange={setSubTab}
+            items={[
+              { value: 'gps', label: 'GPS (Megatrans + GlobalGPS)', icon: Radio },
+              { value: 'requirements', label: 'Matriz de Requisitos', icon: Sliders },
+            ]}
+          />
+        }
+      />
 
       {subTab === 'gps' ? (
-        <div className="space-y-4">
-          {/* Distribution summary */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 text-center">
-              <p className="text-[11px] font-bold text-indigo-700 uppercase">Megatrans</p>
-              <p className="text-2xl font-extrabold text-slate-900 mt-0.5">{megatransUnits.length}</p>
-              <p className="text-[10px] text-slate-500">unidades</p>
-            </div>
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 text-center">
-              <p className="text-[11px] font-bold text-sky-700 uppercase">GlobalGPS</p>
-              <p className="text-2xl font-extrabold text-slate-900 mt-0.5">{globalGpsUnits.length}</p>
-              <p className="text-[10px] text-slate-500">unidades</p>
-            </div>
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 text-center">
-              <p className="text-[11px] font-bold text-slate-500 uppercase">Sin GPS</p>
-              <p className="text-2xl font-extrabold text-slate-900 mt-0.5">{noGpsUnits.length}</p>
-              <p className="text-[10px] text-slate-500">semis/otros</p>
-            </div>
-          </div>
+        <div className="space-y-8">
+          <MetricStrip columns={3}>
+            <MetricCell
+              label="Megatrans"
+              value={megatransUnits.length}
+              caption="unidades mapeadas"
+              tone="accent"
+            />
+            <MetricCell
+              label="GlobalGPS"
+              value={globalGpsUnits.length}
+              caption="unidades mapeadas"
+              tone="info"
+            />
+            <MetricCell
+              label="Sin GPS"
+              value={noGpsUnits.length}
+              caption="semis / otros"
+            />
+          </MetricStrip>
 
-          {/* Ready-to-send message for Megatrans & GlobalGPS */}
-          <div className="bg-slate-900 text-white rounded-2xl p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
+          {/* Level -1 Technical API Request Terminal */}
+          <div className="bg-[var(--pf-rail)] text-[#eef1f3] border border-[var(--pf-rail-border)] p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[var(--pf-rail-border)] pb-3">
               <div>
-                <h3 className="font-bold text-sm">Paso previo para conectar Fase 2 (sin costo extra de hardware)</h3>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  Copiá y mandale este mensaje a soporte de <strong>Megatrans</strong> y de <strong>GlobalGPS</strong>. Apenas nos pasen la documentación, conectamos la Edge Function de Supabase para traer posición y odómetro automático cada 5 minutos.
+                <p className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#2ea68a]">
+                  Integración Fase 2 · Sin costo de hardware
+                </p>
+                <h3 className="font-semibold text-sm text-white mt-0.5">
+                  Plantilla de solicitud técnica para Megatrans y GlobalGPS
+                </h3>
+                <p className="text-xs text-[#9aa4ae] mt-1">
+                  Enviá este pedido a soporte de cada proveedor para conectar la Edge Function y sincronizar posición y odómetro cada 5 minutos.
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(PROVIDER_REQUEST_TEMPLATE);
+                  setCopiedPrompt(true);
+                  setTimeout(() => setCopiedPrompt(false), 2000);
+                }}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[4px] bg-[#2ea68a] hover:bg-[#3bc0a1] text-[#091210] font-bold text-xs shrink-0 transition cursor-pointer"
+              >
+                {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedPrompt ? 'Mensaje copiado' : 'Copiar solicitud'}
+              </button>
             </div>
-            <pre className="whitespace-pre-wrap font-sans text-xs bg-slate-800 border border-slate-700 rounded-xl p-3 text-slate-200">
+            <pre className="whitespace-pre-wrap font-mono-tech text-[11px] bg-[#181c20] border border-[var(--pf-rail-border)] rounded-[4px] p-3.5 text-[#d5dce2] leading-relaxed">
               {PROVIDER_REQUEST_TEMPLATE}
             </pre>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(PROVIDER_REQUEST_TEMPLATE);
-                setCopiedPrompt(true);
-                setTimeout(() => setCopiedPrompt(false), 2000);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs"
-            >
-              {copiedPrompt ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              {copiedPrompt ? 'Mensaje copiado' : 'Copiar mensaje para Megatrans / GlobalGPS'}
-            </button>
           </div>
 
-          {/* Provider config cards */}
-          {gpsError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-              {gpsError}
-            </div>
-          )}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {gpsError && <AlertBanner tone="danger">{gpsError}</AlertBanner>}
+
+          {/* Provider Config Workbench */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {gpsIntegrations.map((integ) => {
               const draft = editingGps[integ.id] ?? {
                 url: integ.api_base_url ?? '',
@@ -258,24 +282,24 @@ export function SettingsGpsTab({
               return (
                 <div
                   key={integ.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"
+                  className="bg-[var(--pf-surface)] border border-[var(--pf-border)] p-5 space-y-4"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h4 className="font-bold text-slate-900 text-sm">{integ.display_name}</h4>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                  <div className="flex items-start justify-between gap-2 border-b border-[var(--pf-divider)] pb-3">
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-[var(--pf-ink)] text-sm">
+                        {integ.display_name}
+                      </h4>
+                      <StatusBadge tone="warn">
                         {integ.last_sync_status.replace(/_/g, ' ')}
-                      </span>
+                      </StatusBadge>
                     </div>
-                    <Radio className="w-5 h-5 text-indigo-500" />
+                    <Radio className="w-4 h-4 text-[var(--pf-accent)]" />
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                      URL del Endpoint / WebService (cuando te la pasen)
-                    </label>
-                    <input
+                  <Field label="URL del Endpoint / WebService (HTTPS)">
+                    <TextInput
                       type="url"
+                      mono
                       value={draft.url}
                       onChange={(e) =>
                         setEditingGps((prev) => ({
@@ -284,18 +308,15 @@ export function SettingsGpsTab({
                         }))
                       }
                       placeholder="https://api.proveedor.com.ar/..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                     />
-                  </div>
+                  </Field>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                      Intervalo de consulta (minutos)
-                    </label>
-                    <input
+                  <Field label="Intervalo de consulta (minutos)">
+                    <TextInput
                       type="number"
                       min={1}
                       max={60}
+                      mono
                       value={draft.interval}
                       onChange={(e) =>
                         setEditingGps((prev) => ({
@@ -303,15 +324,11 @@ export function SettingsGpsTab({
                           [integ.id]: { ...draft, interval: Number(e.target.value) },
                         }))
                       }
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                     />
-                  </div>
+                  </Field>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                      Notas técnicas / Ejecutivo de cuenta (no guardar claves ni tokens acá)
-                    </label>
-                    <textarea
+                  <Field label="Notas técnicas / Ejecutivo (sin claves ni tokens)">
+                    <TextArea
                       rows={2}
                       value={draft.notes}
                       onChange={(e) =>
@@ -320,119 +337,100 @@ export function SettingsGpsTab({
                           [integ.id]: { ...draft, notes: e.target.value },
                         }))
                       }
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                     />
-                  </div>
+                  </Field>
 
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="md"
+                    fullWidth
                     onClick={() => handleSaveGpsConfig(integ)}
                     disabled={savingGpsId === integ.id}
-                    className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5"
                   >
                     <Save className="w-3.5 h-3.5" />
                     {savingGpsId === integ.id ? 'Guardando...' : 'Guardar Configuración'}
-                  </button>
+                  </Button>
                 </div>
               );
             })}
           </div>
 
-          {/* Mapped units overview */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
-            <h3 className="text-xs font-bold text-slate-700 uppercase">
-              Mapeo Actual de Equipos GPS por Unidad
-            </h3>
-            <div className="divide-y divide-slate-100">
+          {/* Open Hairline Mapped Units Table */}
+          <section className="space-y-3">
+            <SectionHeader
+              eyebrow="Inventario de Equipos"
+              title="Mapeo Actual de Equipos GPS por Unidad"
+              meta="Proveedor · ID"
+            />
+            <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
               {vehicles
                 .filter((v) => v.status !== 'BAJA' && v.gps_provider !== 'NINGUNO')
                 .map((v) => (
-                  <div key={v.id} className="py-2 flex items-center justify-between text-xs gap-2">
+                  <div
+                    key={v.id}
+                    className="py-2.5 px-1 flex items-center justify-between text-xs gap-2 hover:bg-[var(--pf-surface)] transition"
+                  >
                     <div>
-                      <span className="font-bold text-slate-900">{v.plate}</span>{' '}
-                      <span className="text-slate-500">({v.internal_code || v.asset_type})</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 font-bold">
-                        {v.gps_provider}
+                      <span className="font-mono-tech font-bold text-[var(--pf-ink)]">
+                        {v.plate}
+                      </span>{' '}
+                      <span className="text-[var(--pf-ink-muted)]">
+                        ({v.internal_code || v.asset_type})
                       </span>
-                      <span className="font-mono text-slate-600">{v.gps_device_id || 'Sin ID'}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <MetaTag variant="outline">{v.gps_provider}</MetaTag>
+                      <span className="font-mono-tech text-[11px] text-[var(--pf-ink-secondary)] min-w-[72px] text-right">
+                        {v.gps_device_id || 'Sin ID'}
+                      </span>
                     </div>
                   </div>
                 ))}
             </div>
-          </div>
+          </section>
         </div>
       ) : (
-        /* Configurable Requirements Matrix */
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                <Settings2 className="w-4 h-4 text-sky-600" />
-                Matriz de Requisitos Configurable
-              </h3>
-              <p className="text-xs text-slate-500">
-                Prendé, apagá o sumá documentos cuando cambie una ley o un cliente pida algo nuevo.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowNewReq(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              Nuevo Requisito
-            </button>
-          </div>
-
+        /* Configurable Requirements Matrix — Open 2-Column Editorial Specification */
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {groupedReqs.map((group) => {
             const list = requirements
               .filter((r) => r.entity_type === group.type)
               .sort((a, b) => a.sort_order - b.sort_order);
 
             return (
-              <div key={group.type} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
-                  <h4 className="font-bold text-xs text-slate-700 uppercase">{group.title}</h4>
-                </div>
-                <div className="divide-y divide-slate-100">
+              <section key={group.type} className="space-y-3">
+                <SectionHeader
+                  title={group.title}
+                  icon={<Settings2 className="w-3.5 h-3.5 text-[var(--pf-accent)]" />}
+                  meta={`${list.length} reglas`}
+                />
+                <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
                   {list.map((req) => (
                     <div
                       key={req.id}
-                      className={`p-3.5 flex items-center justify-between gap-3 ${
-                        !req.is_active ? 'opacity-50' : ''
+                      className={`py-3 px-1 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition ${
+                        !req.is_active ? 'opacity-45' : ''
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="font-bold text-xs text-slate-900">{req.name}</p>
-                        <div className="flex flex-wrap gap-1.5 mt-1 text-[10px]">
+                        <p className="font-semibold text-xs text-[var(--pf-ink)]">{req.name}</p>
+                        <div className="flex flex-wrap gap-1.5 mt-1">
                           {req.applies_to_employment !== 'ALL' && (
-                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">
-                              Solo {req.applies_to_employment}
-                            </span>
+                            <MetaTag>Solo {req.applies_to_employment}</MetaTag>
                           )}
                           {req.applies_to_ownership !== 'ALL' && (
-                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">
-                              Solo unidad {req.applies_to_ownership}
-                            </span>
+                            <MetaTag>Solo {req.applies_to_ownership}</MetaTag>
                           )}
-                          {req.requires_senasa_flag && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">
-                              Si tiene SENASA
-                            </span>
-                          )}
+                          {req.requires_senasa_flag && <MetaTag variant="outline">SENASA</MetaTag>}
                           {req.requires_clause_check && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-bold">
-                              Exige Cláusula
-                            </span>
+                            <MetaTag variant="outline">Exige Cláusula</MetaTag>
                           )}
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
                         {req.has_expiration && (
-                          <div className="flex items-center gap-1 text-[11px] text-slate-600">
+                          <div className="flex items-center gap-1 text-[11px] text-[var(--pf-ink-muted)]">
                             <span>Aviso</span>
                             <input
                               type="number"
@@ -440,27 +438,25 @@ export function SettingsGpsTab({
                               max={120}
                               defaultValue={req.warning_days}
                               onBlur={(e) => handleUpdateWarningDays(req, Number(e.target.value))}
-                              className="w-12 px-1.5 py-1 rounded-lg border border-slate-300 text-center font-bold text-xs"
+                              className="pf-input w-12 h-7 px-1.5 text-center font-mono-tech font-semibold text-xs"
                             />
-                            <span>d</span>
+                            <span className="font-mono-tech">d</span>
                           </div>
                         )}
                         <button
                           type="button"
                           onClick={() => handleToggleRequirement(req)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                            req.is_active
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
+                          className="cursor-pointer"
                         >
-                          {req.is_active ? 'Activo' : 'Inactivo'}
+                          <StatusBadge tone={req.is_active ? 'ok' : 'neutral'} showDot={false}>
+                            {req.is_active ? 'Activo' : 'Inactivo'}
+                          </StatusBadge>
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
+              </section>
             );
           })}
         </div>
@@ -468,148 +464,113 @@ export function SettingsGpsTab({
 
       {/* Modal New Requirement */}
       {showNewReq && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900">Agregar Nuevo Requisito</h3>
-              <button
-                type="button"
-                onClick={() => setShowNewReq(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100"
-              >
-                <X className="w-5 h-5 text-slate-500" />
-              </button>
+        <Modal
+          eyebrow="Reglas Documentales"
+          title="Agregar Nuevo Requisito"
+          size="sm"
+          onClose={() => setShowNewReq(false)}
+        >
+          <form onSubmit={handleAddRequirement} className="p-5 space-y-4">
+            <Field label="Nombre del Documento *">
+              <TextInput
+                type="text"
+                required
+                value={reqName}
+                onChange={(e) => setReqName(e.target.value)}
+                placeholder="Ej. Certificado de Desinfección Mensual"
+              />
+            </Field>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Aplica a">
+                <SelectInput
+                  value={reqEntity}
+                  onChange={(e) => setReqEntity(e.target.value as EntityType)}
+                >
+                  <option value="DRIVER">Chofer</option>
+                  <option value="TRACTOR">Tractor</option>
+                  <option value="SEMI">Semirremolque</option>
+                  <option value="CHASIS">Chasis Local</option>
+                </SelectInput>
+              </Field>
+              <Field label="Responsable">
+                <SelectInput
+                  value={reqResp}
+                  onChange={(e) => setReqResp(e.target.value as Responsibility)}
+                >
+                  <option value="CHOFER">Chofer</option>
+                  <option value="ADMINISTRACION">Administración</option>
+                  <option value="ESTUDIO_CONTABLE">Estudio Contable</option>
+                  <option value="SEGURO">Seguro</option>
+                </SelectInput>
+              </Field>
             </div>
-            <form onSubmit={handleAddRequirement} className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Nombre del Documento *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={reqName}
-                  onChange={(e) => setReqName(e.target.value)}
-                  placeholder="Ej. Certificado de Desinfección Mensual"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                    Aplica a
-                  </label>
-                  <select
-                    value={reqEntity}
-                    onChange={(e) => setReqEntity(e.target.value as EntityType)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                  >
-                    <option value="DRIVER">Chofer</option>
-                    <option value="TRACTOR">Tractor</option>
-                    <option value="SEMI">Semirremolque</option>
-                    <option value="CHASIS">Chasis Local</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                    Responsable
-                  </label>
-                  <select
-                    value={reqResp}
-                    onChange={(e) => setReqResp(e.target.value as Responsibility)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                  >
-                    <option value="CHOFER">Chofer</option>
-                    <option value="ADMINISTRACION">Administración</option>
-                    <option value="ESTUDIO_CONTABLE">Estudio Contable</option>
-                    <option value="SEGURO">Seguro</option>
-                  </select>
-                </div>
-              </div>
+            {reqEntity === 'DRIVER' && (
+              <Field label="Modalidad del Chofer">
+                <SelectInput
+                  value={reqEmployment}
+                  onChange={(e) => setReqEmployment(e.target.value as 'ALL' | 'PROPIO' | 'TERCERO')}
+                >
+                  <option value="ALL">Todos los choferes</option>
+                  <option value="PROPIO">Solo Propios (Nómina)</option>
+                  <option value="TERCERO">Solo Terceros / Monotributistas</option>
+                </SelectInput>
+              </Field>
+            )}
 
-              {reqEntity === 'DRIVER' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                    Modalidad del Chofer
-                  </label>
-                  <select
-                    value={reqEmployment}
-                    onChange={(e) => setReqEmployment(e.target.value as 'ALL' | 'PROPIO' | 'TERCERO')}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                  >
-                    <option value="ALL">Todos los choferes</option>
-                    <option value="PROPIO">Solo Propios (Nómina)</option>
-                    <option value="TERCERO">Solo Terceros / Monotributistas</option>
-                  </select>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={reqHasExp}
-                    onChange={(e) => setReqHasExp(e.target.checked)}
-                    className="w-4 h-4 accent-slate-900"
-                  />
-                  Tiene fecha de vencimiento
-                </label>
-                {reqHasExp && (
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span>Aviso</span>
-                    <input
-                      type="number"
-                      value={reqWarnDays}
-                      onChange={(e) => setReqWarnDays(Number(e.target.value))}
-                      className="w-14 px-2 py-1 rounded-lg border border-slate-300 text-center"
-                    />
-                    <span>días</span>
-                  </div>
-                )}
-              </div>
-
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <div className="flex items-center justify-between p-3 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)]">
+              <label className="flex items-center gap-2 text-xs font-semibold text-[var(--pf-ink)]">
                 <input
                   type="checkbox"
-                  checked={reqClause}
-                  onChange={(e) => setReqClause(e.target.checked)}
-                  className="w-4 h-4 accent-slate-900"
+                  checked={reqHasExp}
+                  onChange={(e) => setReqHasExp(e.target.checked)}
+                  className="w-4 h-4 accent-[var(--pf-ink)]"
                 />
-                Exigir tilde de verificación de cláusula especial
+                Tiene fecha de vencimiento
               </label>
+              {reqHasExp && (
+                <div className="flex items-center gap-1.5 text-xs text-[var(--pf-ink-secondary)]">
+                  <span>Aviso</span>
+                  <input
+                    type="number"
+                    value={reqWarnDays}
+                    onChange={(e) => setReqWarnDays(Number(e.target.value))}
+                    className="pf-input w-14 h-7 px-2 text-center font-mono-tech"
+                  />
+                  <span>días</span>
+                </div>
+              )}
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Descripción (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={reqDesc}
-                  onChange={(e) => setReqDesc(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[var(--pf-ink-secondary)]">
+              <input
+                type="checkbox"
+                checked={reqClause}
+                onChange={(e) => setReqClause(e.target.checked)}
+                className="w-4 h-4 accent-[var(--pf-ink)]"
+              />
+              Exigir tilde de verificación de cláusula especial
+            </label>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNewReq(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingReq}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold disabled:opacity-60"
-                >
-                  {savingReq ? 'Guardando...' : 'Agregar'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <Field label="Descripción (opcional)">
+              <TextInput
+                type="text"
+                value={reqDesc}
+                onChange={(e) => setReqDesc(e.target.value)}
+              />
+            </Field>
+
+            <ModalFooter>
+              <Button variant="tertiary" onClick={() => setShowNewReq(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={savingReq}>
+                {savingReq ? 'Guardando...' : 'Agregar'}
+              </Button>
+            </ModalFooter>
+          </form>
+        </Modal>
       )}
     </div>
   );

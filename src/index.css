@@ -1,11 +1,184 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* ==========================================================================
+   PROTOFLOTA DESIGN SYSTEM — TOKENS & ARCHITECTURE
+   --------------------------------------------------------------------------
+   Elevation Planes:
+     Level -1 : Structural Rail & Dark Consoles (--pf-rail)
+     Level  0 : Architectural Canvas (--pf-canvas) — flush headers, KPI bands
+     Level  1 : Data Sheets & Ledgers (--pf-surface) — 1px rules, shadow-none
+     Level  2 : Floating Dialogs & Palette (--pf-surface + --pf-shadow-modal)
+
+   Control Heights:
+     sm : 28px (1.75rem)  — inline ledger / table row actions
+     md : 36px (2.25rem)  — standard buttons, inputs, selects, search, filters
+     lg : 40px (2.5rem)   — primary modal & authentication CTAs
+
+   Radii:
+     2px : micro tags, indicators, badges
+     4px : controls (buttons, inputs, alerts, filter segments)
+     6px : modals & floating panels
+     0px : structural bands, ledgers, full-width strips
+   ========================================================================== */
+
+:root {
+  /* Surfaces */
+  --pf-canvas: #f2f1ed;
+  --pf-surface: #fcfbf9;
+  --pf-surface-hover: #f5f3ee;
+  --pf-inset: #e8e6df;
+  --pf-inset-subtle: #f4f2ec;
+  --pf-rail: #111416;
+  --pf-rail-elevated: #1a1f23;
+  --pf-rail-border: #252b30;
+
+  /* Ink Hierarchy */
+  --pf-ink: #111416;
+  --pf-ink-secondary: #434b52;
+  --pf-ink-muted: #687179;
+  --pf-ink-faint: #8c959c;
+
+  /* Borders & Hairlines */
+  --pf-border: #dcd9d0;
+  --pf-border-strong: #c5c0b4;
+  --pf-divider: #e6e3db;
+
+  /* Semantic Status Signals (reserved strictly for operational status) */
+  --pf-accent: #0f5e4d;
+  --pf-accent-hover: #0b493b;
+  --pf-accent-soft: #e6f2ef;
+  --pf-accent-border: #b5d7ce;
+
+  --pf-danger: #c43628;
+  --pf-danger-hover: #a62b1f;
+  --pf-danger-soft: #fbece9;
+  --pf-danger-border: #eabcb6;
+
+  --pf-warn: #a65f00;
+  --pf-warn-soft: #fcf3e3;
+  --pf-warn-border: #e6c994;
+
+  --pf-info: #1b567e;
+  --pf-info-soft: #eaf2f7;
+  --pf-info-border: #bdd4e4;
+
+  --pf-ok: #126648;
+  --pf-ok-soft: #e6f4ee;
+  --pf-ok-border: #b2dbc9;
+
+  /* Company Key Dots (subtle 6px markers, never loud pills) */
+  --pf-company-inter: #0f5e4d;
+  --pf-company-otapeya: #3c6997;
+
+  /* Functional Shadows (Level 2 & Tooltips ONLY) */
+  --pf-shadow-modal: 0 24px 48px -12px rgba(17, 20, 22, 0.28), 0 0 0 1px rgba(17, 20, 22, 0.08);
+  --pf-shadow-tooltip: 0 6px 16px -4px rgba(17, 20, 22, 0.25);
+
+  /* Focus Ring */
+  --pf-focus-ring: rgba(17, 20, 22, 0.22);
+
+  /* Radius & Sizing Tokens */
+  --pf-radius-xs: 2px;
+  --pf-radius-sm: 4px;
+  --pf-radius-md: 6px;
+}
+
+html.dark {
+  /* Surfaces — Night Dispatch Telemetry */
+  --pf-canvas: #0c0e10;
+  --pf-surface: #131619;
+  --pf-surface-hover: #191d21;
+  --pf-inset: #1c2126;
+  --pf-inset-subtle: #161a1e;
+  --pf-rail: #080a0c;
+  --pf-rail-elevated: #13171b;
+  --pf-rail-border: #20252b;
+
+  /* Ink Hierarchy */
+  --pf-ink: #eef1f3;
+  --pf-ink-secondary: #adb6be;
+  --pf-ink-muted: #7c868f;
+  --pf-ink-faint: #59626b;
+
+  /* Borders & Hairlines */
+  --pf-border: #242a30;
+  --pf-border-strong: #353d46;
+  --pf-divider: #1d2227;
+
+  /* Semantic Status Signals */
+  --pf-accent: #2ea68a;
+  --pf-accent-hover: #3bc0a1;
+  --pf-accent-soft: rgba(46, 166, 138, 0.14);
+  --pf-accent-border: rgba(46, 166, 138, 0.34);
+
+  --pf-danger: #e86254;
+  --pf-danger-hover: #f27568;
+  --pf-danger-soft: rgba(232, 98, 84, 0.14);
+  --pf-danger-border: rgba(232, 98, 84, 0.36);
+
+  --pf-warn: #e09a32;
+  --pf-warn-soft: rgba(224, 154, 50, 0.14);
+  --pf-warn-border: rgba(224, 154, 50, 0.34);
+
+  --pf-info: #5ba4d6;
+  --pf-info-soft: rgba(91, 164, 214, 0.14);
+  --pf-info-border: rgba(91, 164, 214, 0.34);
+
+  --pf-ok: #38b887;
+  --pf-ok-soft: rgba(56, 184, 135, 0.14);
+  --pf-ok-border: rgba(56, 184, 135, 0.34);
+
+  --pf-company-inter: #2ea68a;
+  --pf-company-otapeya: #6b9ac4;
+
+  --pf-shadow-modal: 0 24px 56px -12px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --pf-shadow-tooltip: 0 8px 20px -4px rgba(0, 0, 0, 0.55);
+
+  --pf-focus-ring: rgba(238, 241, 243, 0.24);
+}
+
 @layer base {
   html,
   body {
-    font-family: "Urbanist", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
+    background-color: var(--pf-canvas);
+    color: var(--pf-ink);
     -webkit-tap-highlight-color: transparent;
     font-feature-settings: "tnum" on, "lnum" on;
+  }
+
+  input,
+  select,
+  textarea {
+    background-color: var(--pf-surface);
+    color: var(--pf-ink);
+    border-color: var(--pf-border-strong);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--pf-ink-faint);
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    border-color: var(--pf-ink);
+    box-shadow: 0 0 0 2px var(--pf-focus-ring);
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--pf-ink);
+    outline-offset: 1px;
   }
 }
 
@@ -13,244 +186,67 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* =========================================================
-   LIGHT MODE — 60% Brioche Cream · 30% Balsam Green · 10% Roma Tomato
-   ========================================================= */
-:root {
-  --brioche-canvas: #f5efe4;
-  --brioche-card: #fffdf9;
-  --brioche-soft: #efe7d8;
-  --brioche-border: #e4dac7;
-  --balsam-deep: #16342c;
-  --balsam-primary: #1d4439;
-  --balsam-ink: #162d26;
-  --balsam-muted: #5a6c65;
-  --roma-tomato: #cf432e;
-  --roma-dark: #b63623;
-  --roma-soft: #fcece9;
-  --roma-border: #f1beb6;
+/* Typographic & Structural Primitives */
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-html:not(.dark) body {
-  background-color: var(--brioche-canvas);
-  color: var(--balsam-ink);
+.pf-eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--pf-ink-muted);
 }
 
-html:not(.dark) .bg-slate-100 {
-  background-color: var(--brioche-canvas);
+.pf-input {
+  width: 100%;
+  background-color: var(--pf-surface);
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-sm);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  transition: border-color 110ms ease, box-shadow 110ms ease, background-color 110ms ease;
 }
 
-html:not(.dark) .bg-white {
-  background-color: var(--brioche-card);
+.pf-input:hover:not(:disabled) {
+  border-color: var(--pf-ink-muted);
 }
 
-html:not(.dark) .bg-slate-50,
-html:not(.dark) .bg-slate-50\/80 {
-  background-color: var(--brioche-soft);
+.pf-input:disabled {
+  background-color: var(--pf-inset);
+  color: var(--pf-ink-muted);
+  cursor: not-allowed;
 }
 
-html:not(.dark) .border-slate-200,
-html:not(.dark) .border-slate-200\/80,
-html:not(.dark) .border-slate-100,
-html:not(.dark) .divide-slate-100 > :not(:last-child) {
-  border-color: var(--brioche-border);
+/* Architectural grid strictly for authentication brand panel */
+.pf-tech-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
-html:not(.dark) .border-slate-300 {
-  border-color: #d6c9b2;
+/* Thin subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
 }
 
-html:not(.dark) .text-slate-900,
-html:not(.dark) .text-slate-800 {
-  color: var(--balsam-ink);
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-html:not(.dark) .text-slate-600,
-html:not(.dark) .text-slate-500 {
-  color: var(--balsam-muted);
+::-webkit-scrollbar-thumb {
+  background: var(--pf-border-strong);
+  border-radius: 2px;
 }
 
-/* 30% Balsam Green primary dark surfaces & primary CTA buttons */
-html:not(.dark) .bg-slate-900 {
-  background-color: var(--balsam-primary);
-}
-html:not(.dark) .hover\:bg-slate-800:hover {
-  background-color: var(--balsam-deep);
-}
-html:not(.dark) .bg-slate-950 {
-  background-color: var(--balsam-deep);
-}
-
-/* 10% Roma Tomato for critical alerts, expired badges & urgent states */
-html:not(.dark) .text-rose-600,
-html:not(.dark) .text-rose-700,
-html:not(.dark) .text-rose-800 {
-  color: var(--roma-dark);
-}
-html:not(.dark) .bg-rose-50,
-html:not(.dark) .bg-rose-50\/80,
-html:not(.dark) .bg-rose-100 {
-  background-color: var(--roma-soft);
-}
-html:not(.dark) .border-rose-200,
-html:not(.dark) .border-rose-300 {
-  border-color: var(--roma-border);
-}
-html:not(.dark) .bg-rose-500,
-html:not(.dark) .bg-rose-600 {
-  background-color: var(--roma-tomato);
-}
-
-/* =========================================================
-   DARK MODE — Dosely-inspired Obsidian Balsam Dark
-   ========================================================= */
-html.dark body {
-  background-color: #0b1110;
-  color: #e8f1ee;
-}
-
-html.dark .bg-slate-100 {
-  background-color: #0b1110 !important;
-}
-
-html.dark .bg-white {
-  background-color: #131c1a !important;
-  color: #e8f1ee;
-}
-
-html.dark .bg-slate-50,
-html.dark .bg-slate-50\/80 {
-  background-color: #182321 !important;
-}
-
-html.dark .border-slate-200,
-html.dark .border-slate-200\/80,
-html.dark .border-slate-100,
-html.dark .divide-slate-100 > :not(:last-child) {
-  border-color: #21302d !important;
-}
-
-html.dark .border-slate-300 {
-  border-color: #2b3e3a !important;
-}
-
-html.dark .text-slate-900,
-html.dark .text-slate-800 {
-  color: #edf5f2 !important;
-}
-
-html.dark .text-slate-700 {
-  color: #c7d8d3 !important;
-}
-
-html.dark .text-slate-600 {
-  color: #9cb3ac !important;
-}
-
-html.dark .text-slate-500,
-html.dark .text-slate-400 {
-  color: #7d968f !important;
-}
-
-html.dark .hover\:bg-slate-50:hover,
-html.dark .hover\:bg-slate-100:hover {
-  background-color: #1c2a27 !important;
-}
-
-html.dark .bg-slate-900 {
-  background-color: #1e332f !important;
-  color: #f0f9f6 !important;
-}
-
-html.dark input,
-html.dark select,
-html.dark textarea {
-  background-color: #0f1715 !important;
-  color: #edf5f2 !important;
-  border-color: #293c38 !important;
-}
-
-html.dark input::placeholder,
-html.dark textarea::placeholder {
-  color: #6a827b !important;
-}
-
-/* Semantic tinted cards in dark mode */
-html.dark .bg-emerald-50,
-html.dark .bg-emerald-50\/80 {
-  background-color: rgba(16, 185, 129, 0.14) !important;
-  color: #a7f3d0 !important;
-}
-
-html.dark .bg-amber-50,
-html.dark .bg-amber-50\/40 {
-  background-color: rgba(245, 158, 11, 0.14) !important;
-  color: #fde68a !important;
-}
-
-html.dark .bg-rose-50,
-html.dark .bg-rose-50\/80 {
-  background-color: rgba(207, 67, 46, 0.2) !important;
-  color: #fecdd3 !important;
-}
-
-html.dark .bg-sky-50,
-html.dark .bg-sky-50\/40,
-html.dark .bg-sky-50\/60 {
-  background-color: rgba(14, 165, 233, 0.14) !important;
-  color: #bae6fd !important;
-}
-
-html.dark .bg-indigo-50 {
-  background-color: rgba(99, 102, 241, 0.16) !important;
-  color: #c7d2fe !important;
-}
-
-html.dark .bg-violet-50 {
-  background-color: rgba(139, 92, 246, 0.16) !important;
-  color: #ddd6fe !important;
-}
-
-html.dark .text-emerald-950,
-html.dark .text-emerald-900,
-html.dark .text-emerald-800 {
-  color: #6ee7b7 !important;
-}
-
-html.dark .text-amber-950,
-html.dark .text-amber-900,
-html.dark .text-amber-800 {
-  color: #fcd34d !important;
-}
-
-html.dark .text-rose-800,
-html.dark .text-rose-700 {
-  color: #fca5a5 !important;
-}
-
-html.dark .text-sky-900,
-html.dark .text-sky-800,
-html.dark .text-sky-700 {
-  color: #7dd3fc !important;
-}
-
-html.dark .border-emerald-200,
-html.dark .border-emerald-300 {
-  border-color: rgba(16, 185, 129, 0.35) !important;
-}
-
-html.dark .border-amber-200,
-html.dark .border-amber-300 {
-  border-color: rgba(245, 158, 11, 0.35) !important;
-}
-
-html.dark .border-rose-200 {
-  border-color: rgba(207, 67, 46, 0.4) !important;
-}
-
-html.dark .border-sky-200,
-html.dark .border-sky-300 {
-  border-color: rgba(14, 165, 233, 0.35) !important;
+::-webkit-scrollbar-thumb:hover {
+  background: var(--pf-ink-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,5 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
-  AlertCircle,
-  CheckCircle2,
   CheckSquare,
   FileUp,
   Layers,
@@ -9,11 +7,22 @@ import {
   ShieldCheck,
   Square,
   Upload,
-  X,
 } from 'lucide-react';
 import { companyLabel } from '../lib/compliance';
 import { supabase, validateUploadFile } from '../lib/supabase';
 import type { CompanyName, DocumentRequirement, Driver, EntityType, Vehicle } from '../types/fleet';
+import {
+  AlertBanner,
+  Button,
+  ChoiceOption,
+  Field,
+  FileDropzone,
+  MetaTag,
+  Modal,
+  ModalFooter,
+  SelectInput,
+  TextInput,
+} from './ui';
 
 interface BulkUploadModalProps {
   drivers: Driver[];
@@ -288,319 +297,237 @@ export function BulkUploadModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="bg-slate-950 text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0">
-              <Layers className="w-5 h-5 text-emerald-400" />
-            </div>
-            <div>
-              <h3 className="font-extrabold text-base leading-tight">Carga Masiva Mensual</h3>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Subí 1 solo PDF (ej. F.931 o Seguro de Flota) y actualizá múltiples legajos en 1 clic.
-              </p>
-            </div>
+    <Modal
+      eyebrow="Renovación en Lote"
+      title="Carga Masiva Mensual"
+      subtitle="Subí 1 solo PDF (F.931 o Seguro de Flota) y aplicá a múltiples legajos en simultáneo."
+      icon={<Layers className="w-4 h-4 text-[#2ea68a]" />}
+      size="lg"
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+        {error && <AlertBanner tone="danger">{error}</AlertBanner>}
+
+        {successMsg && <AlertBanner tone="ok">{successMsg}</AlertBanner>}
+
+        <Field label="Empresa (ej. F.931 de Interprovincial vs. Otapeya)">
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                ['ALL', 'Todas'],
+                ['INTERPROVINCIAL', 'Interprovincial'],
+                ['OTAPEYA', 'Otapeya'],
+              ] as const
+            ).map(([val, label]) => (
+              <ChoiceOption
+                key={val}
+                active={companyFilter === val}
+                onClick={() => {
+                  setCompanyFilter(val);
+                  setSelectedIds(new Set());
+                }}
+              >
+                {label}
+              </ChoiceOption>
+            ))}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-300"
+        </Field>
+
+        <Field label="1. ¿A qué grupo querés aplicar el documento?">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {(
+              [
+                ['DRIVER', 'Choferes'],
+                ['TRACTOR', 'Tractores'],
+                ['SEMI', 'Semis'],
+                ['CHASIS', 'Chasis Local'],
+              ] as const
+            ).map(([val, label]) => (
+              <ChoiceOption
+                key={val}
+                active={entityType === val}
+                onClick={() => handleSwitchEntity(val)}
+              >
+                {label}
+              </ChoiceOption>
+            ))}
+          </div>
+        </Field>
+
+        <Field label="2. Documento a renovar masivamente">
+          <SelectInput
+            value={activeRequirement?.id ?? ''}
+            onChange={(e) => handleSelectRequirement(e.target.value)}
           >
-            <X className="w-5 h-5" />
-          </button>
+            {availableRequirements.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+                {r.applies_to_employment !== 'ALL' ? ` (Solo ${r.applies_to_employment})` : ''}
+              </option>
+            ))}
+          </SelectInput>
+        </Field>
+
+        <Field
+          label={`3. Destinatarios (${selectedIds.size}/${eligibleEntities.length})`}
+          rightSlot={
+            eligibleEntities.length > 0 ? (
+              <button
+                type="button"
+                onClick={toggleAll}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--pf-accent)] hover:underline cursor-pointer"
+              >
+                {selectedIds.size === eligibleEntities.length ? (
+                  <>
+                    <CheckSquare className="w-3.5 h-3.5" />
+                    Desmarcar todos
+                  </>
+                ) : (
+                  <>
+                    <Square className="w-3.5 h-3.5" />
+                    Seleccionar todos
+                  </>
+                )}
+              </button>
+            ) : undefined
+          }
+        >
+          {eligibleEntities.length === 0 ? (
+            <div className="p-4 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-dashed border-[var(--pf-border-strong)] text-xs text-[var(--pf-ink-muted)] text-center">
+              No hay {entityType === 'DRIVER' ? 'choferes' : 'unidades'} elegibles para este documento.
+            </div>
+          ) : (
+            <div className="max-h-44 overflow-y-auto rounded-[4px] border border-[var(--pf-border)] divide-y divide-[var(--pf-divider)]">
+              {eligibleEntities.map((ent) => {
+                const checked = selectedIds.has(ent.id);
+                return (
+                  <label
+                    key={ent.id}
+                    className={`px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition ${
+                      checked
+                        ? 'bg-[var(--pf-accent-soft)]'
+                        : 'bg-[var(--pf-surface)] hover:bg-[var(--pf-surface-hover)]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleOne(ent.id)}
+                        className="w-4 h-4 accent-[var(--pf-ink)] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--pf-ink)] truncate">
+                          {ent.title}
+                        </p>
+                        <p className="text-[11px] text-[var(--pf-ink-muted)] truncate">
+                          {ent.subtitle}
+                        </p>
+                      </div>
+                    </div>
+                    {ent.badge && <MetaTag>{ent.badge}</MetaTag>}
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </Field>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {activeRequirement?.has_expiration && (
+            <Field label="Nuevo Vencimiento *">
+              <TextInput
+                type="date"
+                required
+                mono
+                value={expirationDate}
+                onChange={(e) => setExpirationDate(e.target.value)}
+              />
+            </Field>
+          )}
+          <Field label="Fecha de Emisión (opcional)">
+            <TextInput
+              type="date"
+              mono
+              value={issueDate}
+              onChange={(e) => setIssueDate(e.target.value)}
+            />
+          </Field>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
-          {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
+        {activeRequirement?.requires_clause_check && (
+          <label className="flex items-start gap-2.5 p-3 rounded-[4px] bg-[var(--pf-warn-soft)] border border-[var(--pf-warn-border)] border-l-[3px] border-l-[var(--pf-warn)] cursor-pointer text-xs">
+            <input
+              type="checkbox"
+              checked={clauseVerified}
+              onChange={(e) => setClauseVerified(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[var(--pf-ok)] shrink-0"
+            />
+            <p className="font-semibold text-[var(--pf-warn)] flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              {activeRequirement.clause_label ||
+                'Cláusula de no repetición a favor de Interprovincial verificada'}
+            </p>
+          </label>
+        )}
 
-          {successMsg && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>{successMsg}</span>
-            </div>
-          )}
+        <Field label="N° de Póliza / Período / Comprobante (opcional)">
+          <TextInput
+            type="text"
+            mono
+            value={documentNumber}
+            onChange={(e) => setDocumentNumber(e.target.value)}
+            placeholder="Ej. F.931 Período 12/2026 o Recibo Flota #441"
+          />
+        </Field>
 
-          {/* Step 0: Company Filter */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1.5">
-              Empresa (ej. F.931 de Interprovincial vs. Otapeya)
-            </label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  ['ALL', 'Todas'],
-                  ['INTERPROVINCIAL', 'Interprovincial'],
-                  ['OTAPEYA', 'Otapeya'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => {
-                    setCompanyFilter(val);
-                    setSelectedIds(new Set());
-                  }}
-                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
-                    companyFilter === val
-                      ? val === 'OTAPEYA'
-                        ? 'bg-violet-600 text-white border-violet-600'
-                        : 'bg-sky-600 text-white border-sky-600'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <Field label="4. Archivo PDF o Foto (se adjunta a todos los seleccionados)">
+          <FileDropzone
+            accept="application/pdf,image/*"
+            onChange={handleFileChange}
+            icon={
+              file ? (
+                <FileUp className="w-4 h-4 text-[var(--pf-ok)]" />
+              ) : (
+                <Upload className="w-4 h-4 text-[var(--pf-ink-muted)]" />
+              )
+            }
+            title={
+              file
+                ? `Archivo listo: ${file.name}`
+                : 'Tocá para subir el PDF del F.931 o recibo de seguro (máx. 10 MB)'
+            }
+          />
+        </Field>
 
-          {/* Step 1: Entity Type */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1.5">
-              1. ¿A qué grupo querés aplicar el documento?
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {(
-                [
-                  ['DRIVER', 'Choferes'],
-                  ['TRACTOR', 'Tractores'],
-                  ['SEMI', 'Semis'],
-                  ['CHASIS', 'Chasis Local'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => handleSwitchEntity(val)}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition ${
-                    entityType === val
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <Field label="Observaciones (opcional)">
+          <TextInput
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Ej. Pago al día enviado por estudio contable"
+          />
+        </Field>
 
-          {/* Step 2: Document Requirement */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-              2. Documento a renovar masivamente
-            </label>
-            <select
-              value={activeRequirement?.id ?? ''}
-              onChange={(e) => handleSelectRequirement(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
-            >
-              {availableRequirements.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                  {r.applies_to_employment !== 'ALL' ? ` (Solo ${r.applies_to_employment})` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Step 3: Select Targets */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-slate-500 uppercase">
-                3. Seleccioná los destinatarios ({selectedIds.size}/{eligibleEntities.length})
-              </label>
-              {eligibleEntities.length > 0 && (
-                <button
-                  type="button"
-                  onClick={toggleAll}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline"
-                >
-                  {selectedIds.size === eligibleEntities.length ? (
-                    <>
-                      <CheckSquare className="w-3.5 h-3.5" />
-                      Desmarcar todos
-                    </>
-                  ) : (
-                    <>
-                      <Square className="w-3.5 h-3.5" />
-                      Seleccionar todos
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-
-            {eligibleEntities.length === 0 ? (
-              <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-xs text-slate-500 text-center">
-                No hay {entityType === 'DRIVER' ? 'choferes' : 'unidades'} elegibles para este documento.
-              </div>
+        <ModalFooter>
+          <Button variant="tertiary" onClick={onClose}>
+            Cerrar
+          </Button>
+          <Button type="submit" variant="primary" disabled={saving || selectedIds.size === 0}>
+            {saving ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Aplicando...
+              </>
             ) : (
-              <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
-                {eligibleEntities.map((ent) => {
-                  const checked = selectedIds.has(ent.id);
-                  return (
-                    <label
-                      key={ent.id}
-                      className={`px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-50 ${
-                        checked ? 'bg-sky-50/60' : 'bg-white'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleOne(ent.id)}
-                          className="w-4 h-4 accent-slate-900 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 truncate">{ent.title}</p>
-                          <p className="text-[11px] text-slate-500 truncate">{ent.subtitle}</p>
-                        </div>
-                      </div>
-                      {ent.badge && (
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold shrink-0">
-                          {ent.badge}
-                        </span>
-                      )}
-                    </label>
-                  );
-                })}
-              </div>
+              <>
+                <Layers className="w-3.5 h-3.5" />
+                Aplicar a {selectedIds.size} seleccionado(s)
+              </>
             )}
-          </div>
-
-          {/* Step 4: Expiration, Clause, File */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {activeRequirement?.has_expiration && (
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Nuevo Vencimiento *
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={expirationDate}
-                  onChange={(e) => setExpirationDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
-            )}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                Fecha de Emisión (opcional)
-              </label>
-              <input
-                type="date"
-                value={issueDate}
-                onChange={(e) => setIssueDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-          </div>
-
-          {activeRequirement?.requires_clause_check && (
-            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 cursor-pointer text-xs">
-              <input
-                type="checkbox"
-                checked={clauseVerified}
-                onChange={(e) => setClauseVerified(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-emerald-600 shrink-0"
-              />
-              <div>
-                <p className="font-bold text-amber-950 flex items-center gap-1">
-                  <ShieldCheck className="w-4 h-4 text-amber-700" />
-                  {activeRequirement.clause_label ||
-                    'Cláusula de no repetición a favor de Interprovincial verificada'}
-                </p>
-              </div>
-            </label>
-          )}
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-              N° de Póliza / Período / Comprobante (opcional)
-            </label>
-            <input
-              type="text"
-              value={documentNumber}
-              onChange={(e) => setDocumentNumber(e.target.value)}
-              placeholder="Ej. F.931 Período 12/2026 o Recibo Flota #441"
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1.5">
-              4. Archivo PDF o Foto (se adjunta a todos los seleccionados)
-            </label>
-            <label className="flex flex-col items-center justify-center gap-1.5 p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:border-emerald-400 hover:bg-emerald-50/40 transition">
-              {file ? (
-                <FileUp className="w-5 h-5 text-emerald-600" />
-              ) : (
-                <Upload className="w-5 h-5 text-slate-400" />
-              )}
-              <span className="text-xs font-semibold text-slate-700 text-center">
-                {file
-                  ? `Archivo listo: ${file.name}`
-                  : 'Tocá para subir el PDF del F.931 o recibo de seguro (máx. 10 MB)'}
-              </span>
-              <input
-                type="file"
-                accept="application/pdf,image/*"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </label>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-              Observaciones (opcional)
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ej. Pago al día enviado por estudio contable"
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
-            >
-              Cerrar
-            </button>
-            <button
-              type="submit"
-              disabled={saving || selectedIds.size === 0}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-2 disabled:opacity-50"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Aplicando...
-                </>
-              ) : (
-                <>
-                  <Layers className="w-4 h-4" />
-                  Aplicar a {selectedIds.size} seleccionado(s)
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+          </Button>
+        </ModalFooter>
+      </form>
+    </Modal>
   );
 }

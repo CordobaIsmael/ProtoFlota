@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
-  CheckCircle2,
   Download,
   ExternalLink,
   FileStack,
@@ -10,13 +8,11 @@ import {
   Paperclip,
   Share2,
   Sparkles,
-  X,
 } from 'lucide-react';
 import {
   companyLabel,
   evaluateDriver,
   evaluateVehicle,
-  statusBadgeStyle,
   statusLabel,
 } from '../lib/compliance';
 import {
@@ -32,6 +28,17 @@ import type {
   EvaluatedItem,
   Vehicle,
 } from '../types/fleet';
+import {
+  AlertBanner,
+  Button,
+  Field,
+  MetaTag,
+  Modal,
+  ProgressBar,
+  SelectInput,
+  StatusBadge,
+  complianceStatusToTone,
+} from './ui';
 
 export interface PdfBundleInitialSelection {
   driverId?: string | null;
@@ -307,348 +314,295 @@ export function PdfBundleModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="bg-slate-950 text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center shrink-0">
-              <FileStack className="w-5 h-5 text-sky-400" />
-            </div>
-            <div>
-              <h3 className="font-extrabold text-base leading-tight">
-                Carpeta Digital — PDF Unificado
-              </h3>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Unifica fotos (DNI, carnet, cédula) + PDFs (F.931, seguro, VTV, SENASA) en un solo archivo.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-300"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Quick Presets from Active Sets */}
-          {currentSets.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                Atajo rápido: cargar desde un Conjunto Activo
-              </p>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {currentSets.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => applySetPreset(s)}
-                    className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-xs font-bold shrink-0 transition"
-                  >
-                    {s.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 3 Entity Selectors */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                1. Chofer
-              </label>
-              <select
-                value={driverId}
-                onChange={(e) => {
-                  clearResult();
-                  setDriverId(e.target.value);
-                }}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-              >
-                <option value="">— Sin chofer —</option>
-                {activeDrivers.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.full_name} ({d.employment_type})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                2. Tractor / Chasis
-              </label>
-              <select
-                value={tractorId}
-                onChange={(e) => {
-                  clearResult();
-                  setTractorId(e.target.value);
-                }}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-              >
-                <option value="">— Sin tractor/chasis —</option>
-                {activeTractorsAndChasis.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} · {v.asset_type}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                3. Semirremolque
-              </label>
-              <select
-                value={semiId}
-                onChange={(e) => {
-                  clearResult();
-                  setSemiId(e.target.value);
-                }}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-              >
-                <option value="">— Sin semi —</option>
-                {activeSemis.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} {v.has_senasa ? '[SENASA]' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Cover page toggle + stats bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeCoverPage}
-                onChange={(e) => {
-                  clearResult();
-                  setIncludeCoverPage(e.target.checked);
-                }}
-                className="w-4 h-4 accent-slate-900"
-              />
-              Incluir carátula resumen e índice de vencimientos
-            </label>
-            <span className="text-xs font-bold text-sky-700">
-              {stats.attachedFiles} archivo(s) listos para unir · {stats.selectedItems} ítems
-            </span>
-          </div>
-
-          {/* Document selection list */}
-          {previewSections.length === 0 ? (
-            <div className="p-8 text-center rounded-2xl border border-dashed border-slate-300 text-sm text-slate-500">
-              Elegí un <strong>Chofer</strong>, un <strong>Tractor/Chasis</strong>, un <strong>Semirremolque</strong> o los 3 juntos arriba para armar la carpeta PDF.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {previewSections.map((sec) => (
-                <div
-                  key={sec.key}
-                  className="rounded-2xl border border-slate-200 overflow-hidden bg-white"
-                >
-                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-slate-900 truncate">
-                        {sec.sectionTitle}: {sec.entityTitle}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">{sec.entitySubtitle}</p>
-                    </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${statusBadgeStyle(sec.aptitude)}`}
-                    >
-                      {statusLabel(sec.aptitude)}
-                    </span>
-                  </div>
-
-                  <div className="divide-y divide-slate-100">
-                    {sec.items.map((item) => {
-                      const itemKey = `${sec.key}-${item.requirement.id}`;
-                      const checked = !excludedKeys.has(itemKey);
-                      const hasFile = Boolean(item.document?.file_path);
-
-                      return (
-                        <label
-                          key={itemKey}
-                          className={`px-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 transition ${
-                            !checked ? 'opacity-45' : ''
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleItem(itemKey)}
-                              className="w-4 h-4 accent-slate-900 shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-slate-800 truncate">
-                                {item.requirement.name}
-                              </p>
-                              <p className="text-[11px] text-slate-500 truncate">{item.reason}</p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {hasFile ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">
-                                <Paperclip className="w-3 h-3" />
-                                Adjunto
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-semibold">
-                                Sin archivo
-                              </span>
-                            )}
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
+    <Modal
+      eyebrow="Exportación de Legajo"
+      title="Carpeta Digital — PDF Unificado"
+      subtitle="Unifica fotos (DNI, carnet, cédula) y PDFs (F.931, seguro, VTV, SENASA) en un solo archivo."
+      icon={<FileStack className="w-4 h-4 text-[#2ea68a]" />}
+      size="xl"
+      onClose={onClose}
+    >
+      {/* Scrollable body */}
+      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        {currentSets.length > 0 && (
+          <div className="space-y-2">
+            <p className="pf-eyebrow flex items-center gap-1.5">
+              <Sparkles className="w-3 h-3 text-[var(--pf-accent)]" />
+              Atajo rápido: cargar desde Conjunto Activo
+            </p>
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {currentSets.map((s) => (
+                <Button key={s.id} variant="secondary" size="sm" onClick={() => applySetPreset(s)}>
+                  {s.name}
+                </Button>
               ))}
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Error */}
-          {error && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="1. Chofer">
+            <SelectInput
+              value={driverId}
+              onChange={(e) => {
+                clearResult();
+                setDriverId(e.target.value);
+              }}
+            >
+              <option value="">— Sin chofer —</option>
+              {activeDrivers.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.full_name} ({d.employment_type})
+                </option>
+              ))}
+            </SelectInput>
+          </Field>
 
-          {/* Progress */}
-          {generating && (
-            <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-sky-900">
-                <Loader2 className="w-4 h-4 animate-spin text-sky-600" />
-                <span className="truncate">{progressText}</span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-sky-200 overflow-hidden">
-                <div
-                  className="h-full bg-sky-600 rounded-full transition-all duration-200"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-            </div>
-          )}
+          <Field label="2. Tractor / Chasis">
+            <SelectInput
+              value={tractorId}
+              onChange={(e) => {
+                clearResult();
+                setTractorId(e.target.value);
+              }}
+            >
+              <option value="">— Sin tractor/chasis —</option>
+              {activeTractorsAndChasis.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} · {v.asset_type}
+                </option>
+              ))}
+            </SelectInput>
+          </Field>
 
-          {/* Generated Result Box */}
-          {result && (
-            <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-300 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-extrabold text-sm text-emerald-950">
-                      ¡PDF Unificado Listo!
+          <Field label="3. Semirremolque">
+            <SelectInput
+              value={semiId}
+              onChange={(e) => {
+                clearResult();
+                setSemiId(e.target.value);
+              }}
+            >
+              <option value="">— Sin semi —</option>
+              {activeSemis.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} {v.has_senasa ? '[SENASA]' : ''}
+                </option>
+              ))}
+            </SelectInput>
+          </Field>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)]">
+          <label className="flex items-center gap-2 text-xs font-semibold text-[var(--pf-ink)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeCoverPage}
+              onChange={(e) => {
+                clearResult();
+                setIncludeCoverPage(e.target.checked);
+              }}
+              className="w-4 h-4 accent-[var(--pf-ink)]"
+            />
+            Incluir carátula resumen e índice de vencimientos
+          </label>
+          <span className="font-mono-tech text-[11px] font-semibold text-[var(--pf-accent)]">
+            {stats.attachedFiles} archivo(s) · {stats.selectedItems} ítems
+          </span>
+        </div>
+
+        {previewSections.length === 0 ? (
+          <div className="p-8 text-center rounded-[4px] border border-dashed border-[var(--pf-border-strong)] text-xs text-[var(--pf-ink-muted)]">
+            Elegí un <strong className="text-[var(--pf-ink)]">Chofer</strong>, un{' '}
+            <strong className="text-[var(--pf-ink)]">Tractor/Chasis</strong>, un{' '}
+            <strong className="text-[var(--pf-ink)]">Semirremolque</strong> o los 3 juntos arriba para armar la carpeta PDF.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {previewSections.map((sec) => (
+              <div
+                key={sec.key}
+                className="border border-[var(--pf-border)] overflow-hidden bg-[var(--pf-surface)]"
+              >
+                <div className="px-4 py-2.5 bg-[var(--pf-inset-subtle)] border-b border-[var(--pf-border)] flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--pf-ink)] truncate">
+                      <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--pf-ink-muted)] mr-1.5">
+                        {sec.sectionTitle}
+                      </span>
+                      {sec.entityTitle}
                     </p>
-                    <p className="text-xs text-emerald-800 mt-0.5">
-                      <strong>{result.pageCount} página{result.pageCount === 1 ? '' : 's'}</strong> ·{' '}
-                      {result.mergedFilesCount} archivo(s) adjunto(s) unificado(s)
-                      {result.skippedNoFileCount > 0
-                        ? ` · ${result.skippedNoFileCount} ítem(s) sin archivo (listados en carátula)`
-                        : ''}
-                    </p>
-                    <p className="text-[11px] font-mono text-emerald-700 mt-0.5 break-all">
-                      {result.filename}
+                    <p className="text-[11px] text-[var(--pf-ink-muted)] truncate">
+                      {sec.entitySubtitle}
                     </p>
                   </div>
+                  <StatusBadge tone={complianceStatusToTone(sec.aptitude)} showDot={false}>
+                    {statusLabel(sec.aptitude)}
+                  </StatusBadge>
+                </div>
+
+                <div className="divide-y divide-[var(--pf-divider)]">
+                  {sec.items.map((item) => {
+                    const itemKey = `${sec.key}-${item.requirement.id}`;
+                    const checked = !excludedKeys.has(itemKey);
+                    const hasFile = Boolean(item.document?.file_path);
+
+                    return (
+                      <label
+                        key={itemKey}
+                        className={`px-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--pf-surface-hover)] transition ${
+                          !checked ? 'opacity-45' : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleItem(itemKey)}
+                            className="w-4 h-4 accent-[var(--pf-ink)] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[var(--pf-ink)] truncate">
+                              {item.requirement.name}
+                            </p>
+                            <p className="text-[11px] text-[var(--pf-ink-muted)] truncate">
+                              {item.reason}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0">
+                          {hasFile ? (
+                            <MetaTag variant="outline">
+                              <Paperclip className="w-3 h-3" />
+                              Adjunto
+                            </MetaTag>
+                          ) : (
+                            <span className="font-mono-tech text-[10px] text-[var(--pf-ink-faint)]">
+                              SIN ARCHIVO
+                            </span>
+                          )}
+                        </div>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
+            ))}
+          </div>
+        )}
 
-              {result.warnings.length > 0 && (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                  <p className="font-bold">Advertencias al unir:</p>
-                  {result.warnings.map((w, idx) => (
-                    <p key={idx}>• {w}</p>
-                  ))}
-                </div>
-              )}
+        {error && <AlertBanner tone="danger">{error}</AlertBanner>}
 
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  onClick={handleNativeShare}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition"
-                >
-                  <Share2 className="w-4 h-4" />
-                  Compartir (WhatsApp)
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenOnline}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 transition"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Ver Online
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-950 font-bold text-xs flex items-center justify-center gap-2 transition"
-                >
-                  <Download className="w-4 h-4" />
-                  Descargar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowInlinePreview((v) => !v)}
-                  className="hidden sm:inline-flex py-2.5 px-3 rounded-xl bg-white border border-emerald-300 text-emerald-900 font-bold text-xs items-center justify-center gap-1.5 hover:bg-emerald-100"
-                >
-                  <FileText className="w-4 h-4" />
-                  {showInlinePreview ? 'Ocultar' : 'Acá'}
-                </button>
-              </div>
-
-              {showInlinePreview && (
-                <iframe
-                  src={result.url}
-                  title="Vista previa Carpeta PDF"
-                  className="w-full h-[460px] rounded-xl border border-emerald-300 bg-white"
-                />
-              )}
+        {generating && (
+          <div className="p-4 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)] space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--pf-ink)]">
+              <Loader2 className="w-4 h-4 animate-spin text-[var(--pf-accent)]" />
+              <span className="truncate">{progressText}</span>
             </div>
-          )}
-        </div>
+            <ProgressBar percent={progressPct} tone="accent" />
+          </div>
+        )}
 
-        {/* Footer */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100"
+        {result && (
+          <AlertBanner
+            tone="ok"
+            title="PDF Unificado Listo"
+            actions={
+              <div className="flex flex-col sm:flex-row gap-2 w-full">
+                <Button
+                  variant="accent"
+                  size="sm"
+                  className="flex-1"
+                  onClick={handleNativeShare}
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  Compartir (WhatsApp)
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="flex-1"
+                  onClick={handleOpenOnline}
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Ver Online
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1"
+                  onClick={handleDownload}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Descargar
+                </Button>
+                <Button
+                  variant="tertiary"
+                  size="sm"
+                  className="hidden sm:inline-flex"
+                  onClick={() => setShowInlinePreview((v) => !v)}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  {showInlinePreview ? 'Ocultar' : 'Acá'}
+                </Button>
+              </div>
+            }
           >
-            Cerrar
-          </button>
-          <button
-            type="button"
-            disabled={generating || previewSections.length === 0}
-            onClick={handleGenerate}
-            className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold flex items-center gap-2 disabled:opacity-50 transition"
-          >
-            {generating ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Unificando PDF...
-              </>
-            ) : (
-              <>
-                <FileStack className="w-4 h-4" />
-                {result ? 'Volver a Generar PDF' : 'Generar PDF Unificado'}
-              </>
+            <p>
+              <strong className="font-mono-tech text-[var(--pf-ink)]">
+                {result.pageCount} página{result.pageCount === 1 ? '' : 's'}
+              </strong>{' '}
+              · {result.mergedFilesCount} archivo(s) adjunto(s) unificado(s)
+              {result.skippedNoFileCount > 0
+                ? ` · ${result.skippedNoFileCount} ítem(s) sin archivo (listados en carátula)`
+                : ''}
+            </p>
+            <p className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)] mt-0.5 break-all">
+              {result.filename}
+            </p>
+            {result.warnings.length > 0 && (
+              <div className="mt-2 p-2.5 rounded-[4px] bg-[var(--pf-warn-soft)] border border-[var(--pf-warn-border)] text-xs text-[var(--pf-warn)] space-y-1">
+                <p className="font-bold">Advertencias al unir:</p>
+                {result.warnings.map((w, idx) => (
+                  <p key={idx}>• {w}</p>
+                ))}
+              </div>
             )}
-          </button>
-        </div>
+            {showInlinePreview && (
+              <iframe
+                src={result.url}
+                title="Vista previa Carpeta PDF"
+                className="w-full h-[460px] mt-3 rounded-[4px] border border-[var(--pf-border-strong)] bg-white"
+              />
+            )}
+          </AlertBanner>
+        )}
       </div>
-    </div>
+
+      {/* Footer */}
+      <div className="px-5 py-3.5 bg-[var(--pf-inset-subtle)] border-t border-[var(--pf-border)] flex items-center justify-between gap-3 shrink-0">
+        <Button variant="tertiary" onClick={onClose}>
+          Cerrar
+        </Button>
+        <Button
+          variant="primary"
+          disabled={generating || previewSections.length === 0}
+          onClick={handleGenerate}
+        >
+          {generating ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Unificando PDF...
+            </>
+          ) : (
+            <>
+              <FileStack className="w-3.5 h-3.5" />
+              {result ? 'Volver a Generar PDF' : 'Generar PDF Unificado'}
+            </>
+          )}
+        </Button>
+      </div>
+    </Modal>
   );
 }

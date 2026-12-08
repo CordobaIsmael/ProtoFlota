@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,7 +10,6 @@ import {
   Truck,
   Unlink,
   UserPlus,
-  X,
   Check,
   MessageCircle,
 } from 'lucide-react';
@@ -23,7 +21,6 @@ import {
   evaluateDriver,
   evaluateVehicle,
   getWhatsAppUrl,
-  statusBadgeStyle,
   statusLabel,
 } from '../lib/compliance';
 import { supabase } from '../lib/supabase';
@@ -34,6 +31,24 @@ import type {
   Driver,
   Vehicle,
 } from '../types/fleet';
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  Field,
+  IconButton,
+  MetaTag,
+  MetricCell,
+  MetricStrip,
+  Modal,
+  ModalFooter,
+  PageHeader,
+  SectionHeader,
+  SelectInput,
+  StatusBadge,
+  TextInput,
+  complianceStatusToTone,
+} from './ui';
 
 interface DashboardTabProps {
   vehicles: Vehicle[];
@@ -225,479 +240,448 @@ export function DashboardTab({
   const semis = activeVehicles.filter((v) => v.asset_type === 'SEMI');
 
   return (
-    <div className="space-y-6">
-      {/* KPI Cards (staggered spring entrance + tactile lift) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <motion.button
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, delay: 0.02 }}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.98 }}
-          type="button"
+    <div className="space-y-8">
+      {/* Flush Editorial Page Header */}
+      <PageHeader
+        eyebrow="Control Operativo · Habilitación a Ruta"
+        title="Tablero de Despacho"
+        description="Estado documental unificado de tractores, semirremolques y choferes habilitados."
+        actions={
+          <>
+            <div className="hidden lg:flex items-center gap-4 pr-3 border-r border-[var(--pf-border)] font-mono-tech text-[11px] text-[var(--pf-ink-muted)]">
+              <span>{activeVehicles.length} UNID.</span>
+              <span>{activeDrivers.length} CHOF.</span>
+              <span>{currentSets.length} CONJ.</span>
+            </div>
+            <Button variant="primary" size="md" onClick={() => setShowNewSet(true)}>
+              <Plus className="w-3.5 h-3.5" />
+              Armar Conjunto
+            </Button>
+          </>
+        }
+      />
+
+      {/* Open-Canvas 4-Column Telemetry Band (No enclosing card walls) */}
+      <MetricStrip columns={4}>
+        <MetricCell
+          label="Vencidos / Faltan"
+          value={blockingCount}
+          caption="Ítems bloqueantes hoy"
+          tone="danger"
+          icon={<AlertTriangle className="w-3.5 h-3.5" />}
           onClick={() => onJumpTab('fleet', 'NO_APTO')}
-          className="text-left bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs hover:border-rose-300 transition"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase">Vencidos / Faltan</span>
-            <AlertTriangle className="w-4 h-4 text-rose-500" />
-          </div>
-          <p className="text-3xl font-extrabold text-rose-600 mt-1">{blockingCount}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Ítems bloqueantes hoy</p>
-        </motion.button>
-
-        <motion.button
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, delay: 0.06 }}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.98 }}
-          type="button"
+        />
+        <MetricCell
+          label="Por Vencer"
+          value={warningCount}
+          caption="Alertas anticipadas"
+          tone="warn"
+          icon={<Clock className="w-3.5 h-3.5" />}
           onClick={() => onJumpTab('fleet', 'POR_VENCER')}
-          className="text-left bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs hover:border-amber-300 transition"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase">Por Vencer</span>
-            <Clock className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-3xl font-extrabold text-amber-600 mt-1">{warningCount}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Alertas anticipadas</p>
-        </motion.button>
-
-        <motion.button
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, delay: 0.1 }}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.98 }}
-          type="button"
+        />
+        <MetricCell
+          label="Choferes En Alta"
+          value={onboardingCount}
+          caption="Pendientes de habilitar"
+          tone="info"
+          icon={<UserPlus className="w-3.5 h-3.5" />}
           onClick={() => onJumpTab('drivers', 'EN_ALTA')}
-          className="text-left bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs hover:border-sky-300 transition"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase">Choferes En Alta</span>
-            <UserPlus className="w-4 h-4 text-sky-500" />
-          </div>
-          <p className="text-3xl font-extrabold text-sky-600 mt-1">{onboardingCount}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Pendientes de habilitar</p>
-        </motion.button>
-
-        <motion.button
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, delay: 0.14 }}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.98 }}
-          type="button"
+        />
+        <MetricCell
+          label="Unidades Aptas"
+          value={aptoVehiclesCount}
+          denominator={activeVehicles.length}
+          caption="100% papeles al día"
+          tone="ok"
+          icon={<CheckCircle2 className="w-3.5 h-3.5" />}
           onClick={() => onJumpTab('fleet', 'APTO')}
-          className="text-left bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs hover:border-emerald-300 transition"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase">Unidades Aptas</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-          </div>
-          <p className="text-3xl font-extrabold text-emerald-600 mt-1">
-            {aptoVehiclesCount}
-            <span className="text-base font-semibold text-slate-400">/{activeVehicles.length}</span>
-          </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">100% papeles al día</p>
-        </motion.button>
-      </div>
+        />
+      </MetricStrip>
 
-      {/* Active Sets (Conjuntos: Tractor + Semi + Chofer) */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Link2 className="w-4 h-4 text-sky-600" />
-              Conjuntos Activos (¿Puede salir a ruta?)
-            </h2>
-            <p className="text-xs text-slate-500">
-              Cruza automáticamente el semáforo de Tractor + Semirremolque + Chofer.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowNewSet(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Armar Conjunto
-          </button>
-        </div>
+      {/* Asymmetric 12-Column Editorial Dispatch Workspace */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+        {/* Left 7 Columns: Structured Dispatch Units */}
+        <section className="xl:col-span-7 space-y-4">
+          <SectionHeader
+            eyebrow="Despacho Operativo"
+            title="Conjuntos Activos — ¿Puede salir a ruta?"
+            icon={<Link2 className="w-3 h-3 text-[var(--pf-accent)]" />}
+            meta={`${setEvals.length} activo${setEvals.length === 1 ? '' : 's'}`}
+          />
 
-        {setEvals.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-            Todavía no armaste ningún conjunto activo. Tocá <strong>Armar Conjunto</strong> para vincular un Tractor + Semirremolque + Chofer.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {setEvals.map((ev) => (
-              <div
-                key={ev.set.id}
-                className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-slate-900 text-sm">{ev.set.name}</h3>
-                      <span className="text-[11px] font-medium text-slate-500">
-                        {ev.set.operation_scope === 'LARGA_DISTANCIA' ? 'Larga Distancia' : 'Distribución Local'}
-                      </span>
+          {setEvals.length === 0 ? (
+            <EmptyState
+              title="Sin conjuntos acoplados actualmente"
+              description={
+                <>
+                  Usá <strong>Armar Conjunto</strong> para vincular un Tractor + Semirremolque + Chofer y validar automáticamente su habilitación a ruta.
+                </>
+              }
+            />
+          ) : (
+            <div className="space-y-3">
+              {setEvals.map((ev) => {
+                const railColor =
+                  ev.overall === 'APTO'
+                    ? 'border-l-[var(--pf-ok)]'
+                    : ev.overall === 'POR_VENCER'
+                      ? 'border-l-[var(--pf-warn)]'
+                      : 'border-l-[var(--pf-danger)]';
+
+                return (
+                  <div
+                    key={ev.set.id}
+                    className={`bg-[var(--pf-surface)] border border-[var(--pf-border)] border-l-[3px] ${railColor}`}
+                  >
+                    {/* Set Title Bar */}
+                    <div className="px-4 py-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                        <h4 className="font-bold text-sm text-[var(--pf-ink)] tracking-tight">
+                          {ev.set.name}
+                        </h4>
+                        <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--pf-ink-muted)]">
+                          {ev.set.operation_scope === 'LARGA_DISTANCIA'
+                            ? 'LARGA DISTANCIA'
+                            : 'DIST. LOCAL'}
+                        </span>
+                      </div>
+                      <StatusBadge tone={complianceStatusToTone(ev.overall)}>
+                        {ev.overall === 'APTO'
+                          ? 'APTO RUTA'
+                          : ev.overall === 'POR_VENCER'
+                            ? 'CON AVISOS'
+                            : 'NO APTO'}
+                      </StatusBadge>
                     </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusBadgeStyle(ev.overall)}`}
-                    >
-                      {ev.overall === 'APTO'
-                        ? 'APTO RUTA'
-                        : ev.overall === 'POR_VENCER'
-                          ? 'CON AVISOS'
-                          : 'NO APTO'}
-                    </span>
+
+                    {/* 3-Column Horizontal Coupling Schematic */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--pf-divider)] border-y border-[var(--pf-divider)] bg-[var(--pf-inset-subtle)]">
+                      <button
+                        type="button"
+                        onClick={() => ev.tractor && onNavigateVehicle(ev.tractor.id)}
+                        className="text-left px-4 py-2.5 hover:bg-[var(--pf-surface-hover)] transition cursor-pointer"
+                      >
+                        <p className="font-mono-tech text-[9px] font-semibold text-[var(--pf-ink-faint)] uppercase tracking-[0.12em]">
+                          01 · Tractor / Unidad
+                        </p>
+                        <div className="flex items-center justify-between gap-2 mt-1">
+                          <span className="font-mono-tech text-xs font-bold text-[var(--pf-ink)] truncate">
+                            {ev.tractor ? ev.tractor.plate : 'Sin asignar'}
+                          </span>
+                          {ev.tractorEval && (
+                            <StatusBadge
+                              tone={complianceStatusToTone(ev.tractorEval.aptitude)}
+                              showDot={false}
+                            >
+                              {statusLabel(ev.tractorEval.aptitude)}
+                            </StatusBadge>
+                          )}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => ev.semi && onNavigateVehicle(ev.semi.id)}
+                        disabled={!ev.semi}
+                        className="text-left px-4 py-2.5 hover:bg-[var(--pf-surface-hover)] transition disabled:opacity-55 disabled:cursor-default cursor-pointer"
+                      >
+                        <p className="font-mono-tech text-[9px] font-semibold text-[var(--pf-ink-faint)] uppercase tracking-[0.12em]">
+                          02 · Semirremolque
+                        </p>
+                        <div className="flex items-center justify-between gap-2 mt-1">
+                          <span className="font-mono-tech text-xs font-bold text-[var(--pf-ink)] truncate">
+                            {ev.semi ? ev.semi.plate : 'No aplica'}
+                          </span>
+                          {ev.semiEval && (
+                            <StatusBadge
+                              tone={complianceStatusToTone(ev.semiEval.aptitude)}
+                              showDot={false}
+                            >
+                              {statusLabel(ev.semiEval.aptitude)}
+                            </StatusBadge>
+                          )}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => ev.driver && onNavigateDriver(ev.driver.id)}
+                        disabled={!ev.driver}
+                        className="text-left px-4 py-2.5 hover:bg-[var(--pf-surface-hover)] transition disabled:opacity-55 disabled:cursor-default cursor-pointer"
+                      >
+                        <p className="font-mono-tech text-[9px] font-semibold text-[var(--pf-ink-faint)] uppercase tracking-[0.12em]">
+                          03 · Chofer
+                        </p>
+                        <div className="flex items-center justify-between gap-2 mt-1">
+                          <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">
+                            {ev.driver ? ev.driver.full_name : 'Sin asignar'}
+                          </span>
+                          {ev.driverEval && (
+                            <StatusBadge
+                              tone={complianceStatusToTone(ev.driverEval.aptitude)}
+                              showDot={false}
+                            >
+                              {statusLabel(ev.driverEval.aptitude)}
+                            </StatusBadge>
+                          )}
+                        </div>
+                      </button>
+                    </div>
+
+                    {/* Blockers / Warnings Inline Strip */}
+                    {ev.blockers.length > 0 && (
+                      <div className="px-4 py-2.5 bg-[var(--pf-danger-soft)] border-b border-[var(--pf-danger-border)] space-y-1">
+                        {ev.blockers.slice(0, 3).map((b, i) => (
+                          <p key={i} className="text-xs text-[var(--pf-danger)] leading-snug">
+                            <span className="font-mono-tech mr-1.5">×</span>
+                            {b}
+                          </p>
+                        ))}
+                        {ev.blockers.length > 3 && (
+                          <p className="font-mono-tech text-[10px] font-semibold text-[var(--pf-danger)]">
+                            + {ev.blockers.length - 3} bloqueo(s) adicional(es)
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {ev.blockers.length === 0 && ev.warnings.length > 0 && (
+                      <div className="px-4 py-2.5 bg-[var(--pf-warn-soft)] border-b border-[var(--pf-warn-border)] space-y-1">
+                        {ev.warnings.slice(0, 2).map((w, i) => (
+                          <p key={i} className="text-xs text-[var(--pf-warn)] leading-snug">
+                            <span className="font-mono-tech mr-1.5">!</span>
+                            {w}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Action Bar: Secondary / Tertiary / Danger-Ghost Hierarchy */}
+                    <div className="px-4 py-2 flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            onOpenPdfBundle({
+                              driverId: ev.driver?.id ?? null,
+                              tractorId: ev.tractor?.id ?? null,
+                              semiId: ev.semi?.id ?? null,
+                            })
+                          }
+                        >
+                          <FileStack className="w-3.5 h-3.5 text-[var(--pf-accent)]" />
+                          Carpeta PDF
+                        </Button>
+                        <Button
+                          variant="tertiary"
+                          size="sm"
+                          onClick={() => handleCopySetSummary(ev)}
+                        >
+                          {copiedId === ev.set.id ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-[var(--pf-ok)]" />
+                              Copiado
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              Copiar texto
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                      <Button
+                        variant="danger-ghost"
+                        size="sm"
+                        onClick={() => handleEndSet(ev.set.id)}
+                      >
+                        <Unlink className="w-3.5 h-3.5" />
+                        Desenganchar
+                      </Button>
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
-                  {/* 3 chips */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
-                    <button
-                      type="button"
-                      onClick={() => ev.tractor && onNavigateVehicle(ev.tractor.id)}
-                      className="text-left p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition"
-                    >
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">Tractor / Unidad</p>
-                      <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
-                        {ev.tractor ? `${ev.tractor.plate}` : 'Sin asignar'}
-                      </p>
-                      {ev.tractorEval && (
-                        <span
-                          className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${statusBadgeStyle(ev.tractorEval.aptitude)}`}
-                        >
-                          {statusLabel(ev.tractorEval.aptitude)}
-                        </span>
-                      )}
-                    </button>
+        {/* Right 5 Columns: Open Hairline Priority Radar (No outer box — distinct visual plane) */}
+        <section className="xl:col-span-5 space-y-4">
+          <SectionHeader
+            eyebrow="Prioridad de Vencimientos"
+            title="Radar de Alertas y Faltantes"
+            meta={`${urgentAlerts.length} ítem${urgentAlerts.length === 1 ? '' : 's'}`}
+          />
 
-                    <button
-                      type="button"
-                      onClick={() => ev.semi && onNavigateVehicle(ev.semi.id)}
-                      disabled={!ev.semi}
-                      className="text-left p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition disabled:opacity-60"
-                    >
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">Semirremolque</p>
-                      <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
-                        {ev.semi ? `${ev.semi.plate}` : 'No aplica'}
-                      </p>
-                      {ev.semiEval && (
-                        <span
-                          className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${statusBadgeStyle(ev.semiEval.aptitude)}`}
-                        >
-                          {statusLabel(ev.semiEval.aptitude)}
-                        </span>
-                      )}
-                    </button>
+          {urgentAlerts.length === 0 ? (
+            <AlertBanner tone="ok" title="Toda la flota y los choferes están al día">
+              Sin vencimientos próximos ni documentación faltante.
+            </AlertBanner>
+          ) : (
+            <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
+              {urgentAlerts.slice(0, 15).map((alert) => {
+                const hasDriverPhone = Boolean(
+                  alert.driverObj && cleanWhatsAppPhone(alert.driverObj.phone_whatsapp).length >= 10
+                );
+                const waHref =
+                  alert.driverObj && hasDriverPhone
+                    ? getWhatsAppUrl(
+                        alert.driverObj.phone_whatsapp,
+                        buildDriverWhatsAppMessage(
+                          alert.driverObj,
+                          evaluateDriver(alert.driverObj, requirements, documents)
+                        ).text
+                      )
+                    : null;
 
-                    <button
-                      type="button"
-                      onClick={() => ev.driver && onNavigateDriver(ev.driver.id)}
-                      disabled={!ev.driver}
-                      className="text-left p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition disabled:opacity-60"
-                    >
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">Chofer</p>
-                      <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
-                        {ev.driver ? ev.driver.full_name : 'Sin asignar'}
-                      </p>
-                      {ev.driverEval && (
-                        <span
-                          className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${statusBadgeStyle(ev.driverEval.aptitude)}`}
-                        >
-                          {statusLabel(ev.driverEval.aptitude)}
-                        </span>
-                      )}
-                    </button>
-                  </div>
+                const isBlocking = alert.status !== 'POR_VENCER';
 
-                  {ev.blockers.length > 0 && (
-                    <div className="mt-3 p-2.5 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
-                      {ev.blockers.slice(0, 3).map((b, i) => (
-                        <p key={i} className="text-xs text-rose-800 leading-snug">
-                          • {b}
-                        </p>
-                      ))}
-                      {ev.blockers.length > 3 && (
-                        <p className="text-[11px] font-semibold text-rose-700">
-                          + {ev.blockers.length - 3} bloqueo(s) más...
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {ev.blockers.length === 0 && ev.warnings.length > 0 && (
-                    <div className="mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
-                      {ev.warnings.slice(0, 2).map((w, i) => (
-                        <p key={i} className="text-xs text-amber-900 leading-snug">
-                          • {w}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between gap-1 pt-2 border-t border-slate-100 flex-wrap">
-                  <div className="flex items-center gap-1">
+                return (
+                  <div
+                    key={alert.id}
+                    className={`pl-3 pr-1 py-3 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition-colors border-l-[3px] ${
+                      isBlocking
+                        ? 'border-l-[var(--pf-danger)]'
+                        : 'border-l-[var(--pf-warn)]'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() =>
-                        onOpenPdfBundle({
-                          driverId: ev.driver?.id ?? null,
-                          tractorId: ev.tractor?.id ?? null,
-                          semiId: ev.semi?.id ?? null,
-                        })
+                        alert.entityKind === 'VEHICLE'
+                          ? onNavigateVehicle(alert.entityId)
+                          : onNavigateDriver(alert.entityId)
                       }
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2.5 py-1.5 rounded-lg"
+                      className="flex-1 text-left min-w-0 cursor-pointer"
                     >
-                      <FileStack className="w-3.5 h-3.5" />
-                      Carpeta PDF
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`${
+                            alert.entityKind === 'VEHICLE' ? 'font-mono-tech' : ''
+                          } font-bold text-xs sm:text-[13px] text-[var(--pf-ink)]`}
+                        >
+                          {alert.entityTitle}
+                        </span>
+                        <MetaTag>{alert.subtitle}</MetaTag>
+                        <StatusBadge tone={complianceStatusToTone(alert.status)} showDot={false}>
+                          {statusLabel(alert.status)}
+                        </StatusBadge>
+                      </div>
+                      <p className="text-xs font-semibold text-[var(--pf-ink-secondary)] mt-1">
+                        {alert.reqName}
+                      </p>
+                      <p className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
+                        {alert.reason}
+                      </p>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleCopySetSummary(ev)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-sky-700 px-2.5 py-1.5 rounded-lg hover:bg-slate-100"
-                    >
-                      {copiedId === ev.set.id ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          Copiado
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          Copiar texto
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleEndSet(ev.set.id)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-rose-600 px-2.5 py-1.5 rounded-lg hover:bg-rose-50"
-                  >
-                    <Unlink className="w-3.5 h-3.5" />
-                    Desenganchar
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
 
-      {/* Radar de Vencimientos y Faltantes */}
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">
-            Radar de Vencimientos y Faltantes ({urgentAlerts.length})
-          </h2>
-          <p className="text-xs text-slate-500">
-            Ordenado por prioridad: primero vencidos y faltas de cláusula Interprovincial.
-          </p>
-        </div>
-
-        {urgentAlerts.length === 0 ? (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 text-center">
-            <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
-            <p className="font-bold text-emerald-900">Toda la flota y los choferes están al día</p>
-          </div>
-        ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-            {urgentAlerts.slice(0, 15).map((alert) => {
-              const hasDriverPhone = Boolean(
-                alert.driverObj && cleanWhatsAppPhone(alert.driverObj.phone_whatsapp).length >= 10
-              );
-              const waHref =
-                alert.driverObj && hasDriverPhone
-                  ? getWhatsAppUrl(
-                      alert.driverObj.phone_whatsapp,
-                      buildDriverWhatsAppMessage(
-                        alert.driverObj,
-                        evaluateDriver(alert.driverObj, requirements, documents)
-                      ).text
-                    )
-                  : null;
-
-              return (
-                <div
-                  key={alert.id}
-                  className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      alert.entityKind === 'VEHICLE'
-                        ? onNavigateVehicle(alert.entityId)
-                        : onNavigateDriver(alert.entityId)
-                    }
-                    className="flex-1 text-left min-w-0"
-                  >
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-slate-900">{alert.entityTitle}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                        {alert.subtitle}
-                      </span>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadgeStyle(alert.status)}`}
+                    {waHref ? (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Avisar faltantes directo por WhatsApp"
+                        className="w-8 h-8 rounded-[4px] bg-[var(--pf-ok-soft)] text-[var(--pf-ok)] hover:opacity-85 border border-[var(--pf-ok-border)] flex items-center justify-center shrink-0 transition"
                       >
-                        {statusLabel(alert.status)}
-                      </span>
-                    </div>
-                    <p className="text-xs font-semibold text-slate-700 mt-1">{alert.reqName}</p>
-                    <p className="text-xs text-slate-500">{alert.reason}</p>
-                  </button>
-
-                  {waHref ? (
-                    <a
-                      href={waHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Avisar faltantes directo por WhatsApp"
-                      className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 shrink-0"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                    </a>
-                  ) : alert.entityKind === 'DRIVER' ? (
-                    <button
-                      type="button"
-                      onClick={() => onNavigateDriver(alert.entityId)}
-                      title="Cargar WhatsApp y avisar faltantes"
-                      className="p-2.5 rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 shrink-0"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onNavigateVehicle(alert.entityId)}
-                      className="p-2.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0"
-                    >
-                      <Truck className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                        <MessageCircle className="w-3.5 h-3.5" />
+                      </a>
+                    ) : alert.entityKind === 'DRIVER' ? (
+                      <IconButton
+                        variant="warn-soft"
+                        onClick={() => onNavigateDriver(alert.entityId)}
+                        title="Cargar WhatsApp y avisar faltantes"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                      </IconButton>
+                    ) : (
+                      <IconButton
+                        variant="secondary"
+                        onClick={() => onNavigateVehicle(alert.entityId)}
+                        title="Abrir ficha de unidad"
+                      >
+                        <Truck className="w-3.5 h-3.5" />
+                      </IconButton>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Modal Nuevo Conjunto */}
       {showNewSet && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900">Armar Nuevo Conjunto</h3>
-              <button
-                type="button"
-                onClick={() => setShowNewSet(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100"
+        <Modal
+          eyebrow="Despacho"
+          title="Armar Nuevo Conjunto"
+          size="sm"
+          onClose={() => setShowNewSet(false)}
+        >
+          <form onSubmit={handleCreateSet} className="p-5 space-y-4">
+            <Field label="Nombre del Equipo (opcional)">
+              <TextInput
+                type="text"
+                value={setName}
+                onChange={(e) => setSetName(e.target.value)}
+                placeholder="Ej. Equipo 03 — Express Córdoba"
+              />
+            </Field>
+            <Field label="Operación">
+              <SelectInput
+                value={scope}
+                onChange={(e) => setScope(e.target.value as 'LARGA_DISTANCIA' | 'LOCAL')}
               >
-                <X className="w-5 h-5 text-slate-500" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateSet} className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Nombre del Equipo (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={setName}
-                  onChange={(e) => setSetName(e.target.value)}
-                  placeholder="Ej. Equipo 03 — Express Córdoba"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Operación
-                </label>
-                <select
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value as 'LARGA_DISTANCIA' | 'LOCAL')}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                >
-                  <option value="LARGA_DISTANCIA">Larga Distancia</option>
-                  <option value="LOCAL">Distribución Local</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Tractor o Chasis *
-                </label>
-                <select
-                  required
-                  value={tractorId}
-                  onChange={(e) => setTractorId(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                >
-                  <option value="">Seleccionar unidad motriz...</option>
-                  {tractorsAndChasis.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} — {v.asset_type}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Semirremolque (opcional)
-                </label>
-                <select
-                  value={semiId}
-                  onChange={(e) => setSemiId(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                >
-                  <option value="">Sin semirremolque</option>
-                  {semis.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} {v.has_senasa ? '[SENASA]' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Chofer Asignado (opcional)
-                </label>
-                <select
-                  value={driverId}
-                  onChange={(e) => setDriverId(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                >
-                  <option value="">Sin chofer asignado</option>
-                  {activeDrivers.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.full_name} ({d.employment_type}) — {d.onboarding_status}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNewSet(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingSet}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold disabled:opacity-60"
-                >
-                  {savingSet ? 'Guardando...' : 'Crear Conjunto'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+                <option value="LARGA_DISTANCIA">Larga Distancia</option>
+                <option value="LOCAL">Distribución Local</option>
+              </SelectInput>
+            </Field>
+            <Field label="Tractor o Chasis *">
+              <SelectInput
+                required
+                value={tractorId}
+                onChange={(e) => setTractorId(e.target.value)}
+              >
+                <option value="">Seleccionar unidad motriz...</option>
+                {tractorsAndChasis.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} — {v.asset_type}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+            <Field label="Semirremolque (opcional)">
+              <SelectInput value={semiId} onChange={(e) => setSemiId(e.target.value)}>
+                <option value="">Sin semirremolque</option>
+                {semis.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.plate} {v.internal_code ? `(${v.internal_code})` : ''} {v.has_senasa ? '[SENASA]' : ''}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+            <Field label="Chofer Asignado (opcional)">
+              <SelectInput value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+                <option value="">Sin chofer asignado</option>
+                {activeDrivers.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.full_name} ({d.employment_type}) — {d.onboarding_status}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+            <ModalFooter>
+              <Button variant="tertiary" onClick={() => setShowNewSet(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={savingSet}>
+                {savingSet ? 'Guardando...' : 'Crear Conjunto'}
+              </Button>
+            </ModalFooter>
+          </form>
+        </Modal>
       )}
     </div>
   );

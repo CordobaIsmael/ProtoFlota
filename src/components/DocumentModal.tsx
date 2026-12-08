@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { X, Upload, ExternalLink, ShieldAlert, CheckCircle2, FileText, Trash2 } from 'lucide-react';
+import { ExternalLink, ShieldAlert, CheckCircle2, FileText, Trash2 } from 'lucide-react';
 import {
   supabase,
   getSignedDocumentUrl,
@@ -7,6 +7,16 @@ import {
   removeUnreferencedComplianceFiles,
 } from '../lib/supabase';
 import type { ComplianceDocument, DocStatus, DocumentRequirement } from '../types/fleet';
+import {
+  AlertBanner,
+  Button,
+  Field,
+  FileDropzone,
+  Modal,
+  ModalFooter,
+  TextArea,
+  TextInput,
+} from './ui';
 
 interface DocumentModalProps {
   requirement: DocumentRequirement;
@@ -155,219 +165,171 @@ export function DocumentModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl max-h-[92vh] overflow-y-auto shadow-2xl">
-        <div className="sticky top-0 bg-white border-b border-slate-100 px-5 py-4 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold text-sky-600 uppercase tracking-wide">{ownerLabel}</p>
-            <h3 className="text-lg font-bold text-slate-900">{requirement.name}</h3>
-            {requirement.description && (
-              <p className="text-xs text-slate-500 mt-0.5">{requirement.description}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl hover:bg-slate-100 text-slate-500"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <Modal
+      eyebrow={ownerLabel}
+      title={requirement.name}
+      subtitle={requirement.description ?? undefined}
+      size="md"
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+        {error && <AlertBanner tone="danger">{error}</AlertBanner>}
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
-              Estado del Documento
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(['PRESENTADO', 'PENDIENTE', 'RECHAZADO'] as DocStatus[]).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatus(st)}
-                  className={`py-2.5 rounded-xl text-xs font-bold border transition ${
-                    status === st
-                      ? st === 'PRESENTADO'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : st === 'RECHAZADO'
-                          ? 'bg-rose-600 text-white border-rose-600'
-                          : 'bg-slate-800 text-white border-slate-800'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {requirement.requires_clause_check && (
-            <label
-              className={`flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition ${
-                clauseVerified
-                  ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
-                  : 'bg-amber-50 border-amber-400 text-amber-950'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={clauseVerified}
-                onChange={(e) => setClauseVerified(e.target.checked)}
-                className="mt-0.5 w-5 h-5 rounded accent-emerald-600 shrink-0"
-              />
-              <div className="text-sm">
-                <div className="font-bold flex items-center gap-1.5">
-                  {clauseVerified ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  ) : (
-                    <ShieldAlert className="w-4 h-4 text-amber-600" />
-                  )}
-                  <span>
-                    {requirement.clause_label ||
-                      'Cláusula de no repetición a favor de Interprovincial verificada'}
-                  </span>
-                </div>
-                <p className="text-xs opacity-80 mt-0.5">
-                  Si no está tildado, el chofer seguirá figurando como NO APTO aunque haya entregado la póliza.
-                </p>
-              </div>
-            </label>
-          )}
-
-          {requirement.has_expiration && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Fecha de Vencimiento *
-                </label>
-                <input
-                  type="date"
-                  value={expirationDate}
-                  onChange={(e) => setExpirationDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  Fecha de Emisión (opcional)
-                </label>
-                <input
-                  type="date"
-                  value={issueDate}
-                  onChange={(e) => setIssueDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-              N° de Póliza / Habilitación / Comprobante (opcional)
-            </label>
-            <input
-              type="text"
-              value={documentNumber}
-              onChange={(e) => setDocumentNumber(e.target.value)}
-              placeholder="Ej. Póliza #88412 / SENASA #10294"
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
-              Adjuntar Foto o PDF (desde celular o PC)
-            </label>
-
-            {filePath && !selectedFile && (
-              <div className="mb-2 flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex items-center gap-2 min-w-0">
-                  <FileText className="w-4 h-4 text-sky-600 shrink-0" />
-                  <span className="text-xs font-medium text-slate-700 truncate">
-                    {fileName || 'Archivo adjunto'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleOpenExisting}
-                  disabled={openingFile}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-semibold shrink-0 hover:bg-sky-200"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  {openingFile ? 'Abriendo...' : 'Ver'}
-                </button>
-              </div>
-            )}
-
-            <label className="flex flex-col items-center justify-center gap-1.5 p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:border-sky-400 hover:bg-sky-50/40 transition">
-              <Upload className="w-5 h-5 text-slate-400" />
-              <span className="text-xs font-semibold text-slate-700 text-center">
-                {selectedFile
-                  ? `Listo para subir: ${selectedFile.name}`
-                  : 'Tocá para sacar foto o elegir PDF / imagen (máx. 10 MB)'}
-              </span>
-              <input
-                type="file"
-                accept="image/*,application/pdf"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </label>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-              Observaciones
-            </label>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ej. Pagado hasta fin de mes, falta recibo..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-2 pt-2">
-            {existingDoc ? (
+        <Field label="Estado del Documento">
+          <div className="grid grid-cols-3 gap-2">
+            {(['PRESENTADO', 'PENDIENTE', 'RECHAZADO'] as DocStatus[]).map((st) => (
               <button
+                key={st}
                 type="button"
+                onClick={() => setStatus(st)}
+                className={`h-9 rounded-[4px] font-mono-tech text-[11px] font-semibold border transition cursor-pointer ${
+                  status === st
+                    ? st === 'PRESENTADO'
+                      ? 'bg-[var(--pf-ok)] text-white border-[var(--pf-ok)]'
+                      : st === 'RECHAZADO'
+                        ? 'bg-[var(--pf-danger)] text-white border-[var(--pf-danger)]'
+                        : 'bg-[var(--pf-ink)] text-[var(--pf-surface)] border-[var(--pf-ink)]'
+                    : 'bg-[var(--pf-surface)] text-[var(--pf-ink-secondary)] border-[var(--pf-border-strong)] hover:bg-[var(--pf-inset-subtle)]'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </Field>
+
+        {requirement.requires_clause_check && (
+          <label
+            className={`flex items-start gap-3 p-3.5 rounded-[4px] border border-l-[3px] cursor-pointer transition ${
+              clauseVerified
+                ? 'bg-[var(--pf-ok-soft)] border-[var(--pf-ok-border)] border-l-[var(--pf-ok)]'
+                : 'bg-[var(--pf-warn-soft)] border-[var(--pf-warn-border)] border-l-[var(--pf-warn)]'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={clauseVerified}
+              onChange={(e) => setClauseVerified(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[var(--pf-ok)] shrink-0"
+            />
+            <div className="text-xs">
+              <div
+                className={`font-bold flex items-center gap-1.5 ${
+                  clauseVerified ? 'text-[var(--pf-ok)]' : 'text-[var(--pf-warn)]'
+                }`}
+              >
+                {clauseVerified ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                )}
+                <span>
+                  {requirement.clause_label ||
+                    'Cláusula de no repetición a favor de Interprovincial verificada'}
+                </span>
+              </div>
+              <p className="text-[var(--pf-ink-secondary)] mt-0.5 leading-snug">
+                Si no está tildado, el chofer seguirá figurando como NO APTO aunque haya entregado la póliza.
+              </p>
+            </div>
+          </label>
+        )}
+
+        {requirement.has_expiration && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Fecha de Vencimiento *">
+              <TextInput
+                type="date"
+                mono
+                value={expirationDate}
+                onChange={(e) => setExpirationDate(e.target.value)}
+              />
+            </Field>
+            <Field label="Fecha de Emisión (opcional)">
+              <TextInput
+                type="date"
+                mono
+                value={issueDate}
+                onChange={(e) => setIssueDate(e.target.value)}
+              />
+            </Field>
+          </div>
+        )}
+
+        <Field label="N° de Póliza / Habilitación / Comprobante (opcional)">
+          <TextInput
+            type="text"
+            mono
+            value={documentNumber}
+            onChange={(e) => setDocumentNumber(e.target.value)}
+            placeholder="Ej. Póliza #88412 / SENASA #10294"
+          />
+        </Field>
+
+        <Field label="Adjuntar Foto o PDF (desde celular o PC)">
+          {filePath && !selectedFile && (
+            <div className="mb-2 flex items-center justify-between gap-2 p-2.5 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)]">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText className="w-4 h-4 text-[var(--pf-info)] shrink-0" />
+                <span className="text-xs font-medium text-[var(--pf-ink)] truncate">
+                  {fileName || 'Archivo adjunto'}
+                </span>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleOpenExisting}
+                disabled={openingFile}
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                {openingFile ? 'Abriendo...' : 'Ver'}
+              </Button>
+            </div>
+          )}
+
+          <FileDropzone
+            accept="image/*,application/pdf"
+            onChange={handleFileChange}
+            title={
+              selectedFile
+                ? `Listo para subir: ${selectedFile.name}`
+                : 'Tocá para sacar foto o elegir PDF / imagen (máx. 10 MB)'
+            }
+          />
+        </Field>
+
+        <Field label="Observaciones">
+          <TextArea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Ej. Pagado hasta fin de mes, falta recibo..."
+          />
+        </Field>
+
+        <ModalFooter
+          leftSlot={
+            existingDoc ? (
+              <Button
+                variant="danger-ghost"
+                size="md"
                 onClick={handleDeleteDoc}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-3.5 h-3.5" />
                 Limpiar
-              </button>
-            ) : (
-              <div />
-            )}
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-60"
-              >
-                {saving ? 'Guardando...' : 'Guardar'}
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
+              </Button>
+            ) : undefined
+          }
+        >
+          <Button variant="tertiary" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving ? 'Guardando...' : 'Guardar'}
+          </Button>
+        </ModalFooter>
+      </form>
+    </Modal>
   );
 }

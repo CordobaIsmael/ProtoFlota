@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { motion } from 'framer-motion';
 import {
-  AlertCircle,
   Building2,
-  CheckCircle2,
   ClipboardList,
   Download,
   ExternalLink,
@@ -14,15 +11,13 @@ import {
   Plus,
   QrCode,
   Receipt,
-  Search,
   Share2,
   Trash2,
   Upload,
   Wrench,
-  X,
 } from 'lucide-react';
 import { extractAfipQrFromFile, type AfipQrData } from '../lib/afipQr';
-import { companyBadgeStyle, companyLabel, formatDateAr } from '../lib/compliance';
+import { companyLabel, formatDateAr } from '../lib/compliance';
 import { getSignedWorkOrderUrl, supabase, validateUploadFile } from '../lib/supabase';
 import { DEFAULT_OT_CONDITIONS, generateWorkOrderPdf } from '../lib/workOrderPdf';
 import type {
@@ -37,6 +32,30 @@ import type {
   Vehicle,
   WorkOrder,
 } from '../types/fleet';
+import {
+  AlertBanner,
+  Button,
+  ChoiceOption,
+  CompanyMarker,
+  EmptyState,
+  Field,
+  FileDropzone,
+  IconButton,
+  MetaTag,
+  MetricCell,
+  MetricStrip,
+  Modal,
+  ModalFooter,
+  PageHeader,
+  SearchInput,
+  SegmentedFilter,
+  SelectInput,
+  StatusBadge,
+  TabBar,
+  TextArea,
+  TextInput,
+  type StatusTone,
+} from './ui';
 
 interface WorkOrdersTabProps {
   workOrders: WorkOrder[];
@@ -65,16 +84,16 @@ const CATEGORIES: { value: OtCategory; label: string }[] = [
   { value: 'OTRO', label: 'Otro / Compra General' },
 ];
 
-function otStatusBadge(status: OtStatus): string {
+function otStatusTone(status: OtStatus): StatusTone {
   switch (status) {
     case 'EMITIDA':
-      return 'bg-sky-100 text-sky-800 border-sky-200';
+      return 'info';
     case 'EN_CURSO':
-      return 'bg-amber-100 text-amber-800 border-amber-200';
+      return 'warn';
     case 'FACTURADA':
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      return 'ok';
     case 'ANULADA':
-      return 'bg-slate-200 text-slate-600 border-slate-300';
+      return 'neutral';
   }
 }
 
@@ -701,1040 +720,800 @@ export function WorkOrdersTab({
     .reduce((acc, w) => acc + Number(w.final_amount || 0), 0);
 
   return (
-    <div className="space-y-4">
-      {/* Animated Sliding Sub-tabs (Dosely style) */}
-      <div className="flex rounded-full bg-white border border-slate-200 p-1">
-        {(
-          [
-            ['orders', `Órdenes de Trabajo (${workOrders.length})`, ClipboardList],
-            ['providers', `Proveedores (${activeProviders.length})`, Building2],
-          ] as const
-        ).map(([val, lbl, Icon]) => {
-          const active = subTab === val;
-          return (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setSubTab(val)}
-              className={`relative flex-1 py-2.5 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
-                active ? 'text-white' : 'text-slate-600'
-              }`}
-            >
-              {active && (
-                <motion.div
-                  layoutId="orders-subtab-pill"
-                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                  className="absolute inset-0 rounded-full bg-[#0f3d3a]"
-                />
-              )}
-              <span className="relative z-10 flex items-center gap-1.5">
-                <Icon className="w-4 h-4" />
-                {lbl}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Mantenimiento · Compras · Combustible"
+        title="Órdenes de Trabajo y Gasoil"
+        description="Emisión de PDF oficial con membrete corporativo, archivado en nube y lectura QR ARCA."
+        actions={
+          subTab === 'orders' ? (
+            <>
+              <Button variant="warning" size="md" onClick={() => openNewOtModal('GASOIL')}>
+                <Fuel className="w-3.5 h-3.5" />
+                OT Gasoil
+              </Button>
+              <Button variant="primary" size="md" onClick={() => openNewOtModal('GENERAL')}>
+                <Plus className="w-3.5 h-3.5" />
+                Nueva OT
+              </Button>
+            </>
+          ) : (
+            <Button variant="primary" size="md" onClick={() => setShowProvModal(true)}>
+              <Plus className="w-3.5 h-3.5" />
+              Nuevo Proveedor
+            </Button>
+          )
+        }
+        bottomSlot={
+          <TabBar
+            value={subTab}
+            onChange={setSubTab}
+            items={[
+              {
+                value: 'orders',
+                label: 'Órdenes de Trabajo',
+                count: workOrders.length,
+                icon: ClipboardList,
+              },
+              {
+                value: 'providers',
+                label: 'Proveedores Habituales',
+                count: activeProviders.length,
+                icon: Building2,
+              },
+            ]}
+          />
+        }
+      />
 
       {subTab === 'orders' ? (
-        <>
-          {/* Quick Created Banner */}
+        <div className="space-y-6">
           {createdBanner && (
-            <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-400 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-extrabold text-sm text-emerald-950">
-                      ¡OT N° {createdBanner.ot.ot_number} ({companyLabel(createdBanner.ot.company)}) emitida y guardada en la nube!
-                    </p>
-                    <p className="text-xs text-emerald-800 mt-0.5">
-                      Guardada en carpeta nube: <span className="font-mono">{createdBanner.ot.pdf_path}</span>
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCreatedBanner(null)}
-                  className="p-1 text-emerald-700 hover:bg-emerald-100 rounded-lg"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    shareWorkOrderPdf(createdBanner.ot, createdBanner.blob, createdBanner.filename)
-                  }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
-                >
-                  <Share2 className="w-4 h-4" />
-                  Compartir PDF (WhatsApp)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.open(createdBanner.url, '_blank', 'noopener,noreferrer')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Ver PDF Online
-                </button>
-                <a
-                  href={createdBanner.url}
-                  download={createdBanner.filename}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-emerald-300 text-emerald-900 text-xs font-bold"
-                >
-                  <Download className="w-4 h-4" />
-                  Descargar
-                </a>
-              </div>
-            </div>
+            <AlertBanner
+              tone="ok"
+              title={`OT N° ${createdBanner.ot.ot_number} (${companyLabel(createdBanner.ot.company)}) emitida y archivada en la nube`}
+              onDismiss={() => setCreatedBanner(null)}
+              actions={
+                <>
+                  <Button
+                    variant="accent"
+                    size="sm"
+                    onClick={() =>
+                      shareWorkOrderPdf(createdBanner.ot, createdBanner.blob, createdBanner.filename)
+                    }
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    Compartir PDF (WhatsApp)
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => window.open(createdBanner.url, '_blank', 'noopener,noreferrer')}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Ver PDF Online
+                  </Button>
+                  <a
+                    href={createdBanner.url}
+                    download={createdBanner.filename}
+                    className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[4px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-[var(--pf-ink)] text-xs font-semibold hover:bg-[var(--pf-inset-subtle)]"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Descargar
+                  </a>
+                </>
+              }
+            >
+              Ruta nube: <span className="font-mono-tech">{createdBanner.ot.pdf_path}</span>
+            </AlertBanner>
           )}
 
-          {/* Header + Action Buttons */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900">
-                Órdenes de Trabajo y Gasoil
-              </h2>
-              <p className="text-xs text-slate-500">
-                PDF oficial con membrete Interprovincial / Otapeya archivado automáticamente en la nube.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => openNewOtModal('GASOIL')}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold"
-              >
-                <Fuel className="w-4 h-4" />
-                OT Gasoil
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewOtModal('GENERAL')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
-              >
-                <Plus className="w-4 h-4" />
-                Nueva OT
-              </button>
-            </div>
-          </div>
+          {/* Open-Canvas 3-Column Financial Ticker */}
+          <MetricStrip columns={3}>
+            <MetricCell label="Total Emitidas" value={workOrders.length} />
+            <MetricCell label="Pend. Factura" value={pendingInvoiceCount} tone="warn" />
+            <MetricCell
+              label="Total Facturado"
+              value={`$${invoicedTotal.toLocaleString('es-AR')}`}
+              tone="ok"
+            />
+          </MetricStrip>
 
-          {/* Mini KPIs */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-              <p className="text-[10px] font-bold text-slate-500 uppercase">Total Emitidas</p>
-              <p className="text-2xl font-extrabold text-slate-900 mt-0.5">{workOrders.length}</p>
-            </div>
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-              <p className="text-[10px] font-bold text-amber-600 uppercase">Pend. Factura</p>
-              <p className="text-2xl font-extrabold text-amber-600 mt-0.5">{pendingInvoiceCount}</p>
-            </div>
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-              <p className="text-[10px] font-bold text-emerald-700 uppercase">Facturado</p>
-              <p className="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 truncate">
-                ${invoicedTotal.toLocaleString('es-AR')}
-              </p>
-            </div>
-          </div>
+          {/* Search & Recessed Segmented Filters */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por N° OT, patente, chofer, proveedor o tarea..."
+              className="flex-1 max-w-md"
+            />
 
-          {/* Search & Filters */}
-          <div className="space-y-2">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por N° OT, patente, chofer, proveedor o tarea..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+            <div className="flex items-center overflow-x-auto pb-1 lg:pb-0">
+              <SegmentedFilter
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'Todas' },
+                  { value: 'EMITIDA', label: 'Emitidas' },
+                  { value: 'EN_CURSO', label: 'En Curso' },
+                  { value: 'FACTURADA', label: 'Facturadas' },
+                  { value: 'COMBUSTIBLE', label: 'Solo Gasoil' },
+                  { value: 'ANULADA', label: 'Anuladas' },
+                ]}
               />
             </div>
-
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
-              {(
-                [
-                  ['ALL', 'Todas'],
-                  ['EMITIDA', 'Emitidas'],
-                  ['EN_CURSO', 'En Curso'],
-                  ['FACTURADA', 'Facturadas'],
-                  ['COMBUSTIBLE', 'Solo Gasoil'],
-                  ['ANULADA', 'Anuladas'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setStatusFilter(val)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${
-                    statusFilter === val
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white text-slate-600 border border-slate-200'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </div>
 
-          {/* Orders List */}
+          {/* Work Orders Financial Register */}
           {filteredOrders.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
-              <Wrench className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm font-bold text-slate-700">Todavía no hay Órdenes de Trabajo cargadas</p>
-              <p className="text-xs text-slate-500">
-                Tocá <strong>Nueva OT</strong> o <strong>OT Gasoil</strong> para emitir la N° 809 (Interprovincial) o N° 144 (Otapeya).
-              </p>
-            </div>
+            <EmptyState
+              icon={<Wrench className="w-7 h-7" />}
+              title="Todavía no hay Órdenes de Trabajo cargadas"
+              description={
+                <>
+                  Usá <strong>Nueva OT</strong> o <strong>OT Gasoil</strong> para emitir la N° 809 (Interprovincial) o N° 144 (Otapeya).
+                </>
+              }
+            />
           ) : (
-            <div className="space-y-3">
-              {filteredOrders.map((ot) => (
-                <div
-                  key={ot.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`font-extrabold text-base ${
-                            ot.ot_type === 'GASOIL' ? 'text-amber-700' : 'text-slate-900'
-                          }`}
-                        >
-                          {ot.ot_type === 'GASOIL' ? `OT Gasoil N° ${ot.ot_number}` : `OT N° ${ot.ot_number}`}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${companyBadgeStyle(ot.company)}`}
-                        >
-                          {companyLabel(ot.company)}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
-                          {ot.category}
-                        </span>
-                        <span className="text-[11px] text-slate-400 font-medium">
-                          {formatDateAr(ot.issue_date)}
-                        </span>
+            <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] divide-y divide-[var(--pf-divider)]">
+              {filteredOrders.map((ot) => {
+                const isFuel = ot.ot_type === 'GASOIL';
+                return (
+                  <div
+                    key={ot.id}
+                    className={`p-4 hover:bg-[var(--pf-surface-hover)] transition border-l-[3px] ${
+                      isFuel ? 'border-l-[var(--pf-warn)]' : 'border-l-[var(--pf-ink)]'
+                    } space-y-3`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span
+                            className={`font-mono-tech font-bold text-sm ${
+                              isFuel ? 'text-[var(--pf-warn)]' : 'text-[var(--pf-ink)]'
+                            }`}
+                          >
+                            {isFuel ? `OT GASOIL #${ot.ot_number}` : `OT #${ot.ot_number}`}
+                          </span>
+                          <CompanyMarker company={ot.company} />
+                          <MetaTag>{ot.category}</MetaTag>
+                          <span className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)]">
+                            {formatDateAr(ot.issue_date)}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-[var(--pf-ink)] mt-1">
+                          {ot.provider_name}
+                        </p>
                       </div>
-                      <p className="text-sm font-bold text-slate-800 mt-1">{ot.provider_name}</p>
+                      <StatusBadge tone={otStatusTone(ot.status)}>
+                        {ot.status.replace('_', ' ')}
+                      </StatusBadge>
                     </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border shrink-0 ${otStatusBadge(ot.status)}`}
-                    >
-                      {ot.status.replace('_', ' ')}
-                    </span>
-                  </div>
 
-                  {/* Coupled Driver + Vehicle + Semi */}
-                  <div className="flex flex-wrap gap-1.5 text-xs">
-                    {ot.vehicle_plate && (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-bold">
-                        Unidad: {ot.vehicle_plate}
-                      </span>
-                    )}
-                    {ot.semi_plate && (
-                      <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">
-                        Semi: {ot.semi_plate}
-                      </span>
-                    )}
-                    {ot.driver_name && (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
-                        Chofer: {ot.driver_name}
-                      </span>
-                    )}
-                    {ot.fuel_liters && (
-                      <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 font-bold">
-                        {ot.fuel_liters} Lts Gasoil
-                      </span>
-                    )}
-                    {ot.final_amount && (
-                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
-                        ${Number(ot.final_amount).toLocaleString('es-AR')}
-                        {ot.invoice_number ? ` · Fact. ${ot.invoice_number}` : ''}
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="text-xs text-slate-700 bg-slate-50 border border-slate-100 rounded-xl p-2.5 whitespace-pre-line">
-                    {ot.tasks}
-                  </p>
-
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {ot.pdf_path && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => openCloudFile(ot.pdf_path)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            Ver PDF
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => shareWorkOrderPdf(ot)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold"
-                          >
-                            <Share2 className="w-3.5 h-3.5" />
-                            WhatsApp
-                          </button>
-                        </>
+                    {/* Metadata Line */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--pf-ink-secondary)]">
+                      {ot.vehicle_plate && (
+                        <span>
+                          <span className="text-[var(--pf-ink-muted)]">Unidad:</span>{' '}
+                          <strong className="font-mono-tech text-[var(--pf-ink)]">
+                            {ot.vehicle_plate}
+                          </strong>
+                        </span>
                       )}
-                      {ot.invoice_file_path && (
-                        <button
-                          type="button"
-                          onClick={() => openCloudFile(ot.invoice_file_path)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-xs font-bold"
+                      {ot.semi_plate && (
+                        <span>
+                          <span className="text-[var(--pf-ink-muted)]">Semi:</span>{' '}
+                          <strong className="font-mono-tech text-[var(--pf-ink)]">
+                            {ot.semi_plate}
+                          </strong>
+                        </span>
+                      )}
+                      {ot.driver_name && (
+                        <span>
+                          <span className="text-[var(--pf-ink-muted)]">Chofer:</span>{' '}
+                          <strong className="font-medium text-[var(--pf-ink)]">
+                            {ot.driver_name}
+                          </strong>
+                        </span>
+                      )}
+                      {ot.fuel_liters && (
+                        <span className="font-mono-tech font-semibold text-[var(--pf-warn)]">
+                          {ot.fuel_liters} Lts Gasoil
+                        </span>
+                      )}
+                      {ot.final_amount && (
+                        <span className="font-mono-tech font-semibold text-[var(--pf-ok)]">
+                          ${Number(ot.final_amount).toLocaleString('es-AR')}
+                          {ot.invoice_number ? ` · Fact. ${ot.invoice_number}` : ''}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-[var(--pf-ink-secondary)] bg-[var(--pf-inset-subtle)] border-l-2 border-[var(--pf-border-strong)] px-3 py-2 whitespace-pre-line">
+                      {ot.tasks}
+                    </p>
+
+                    {/* Action Bar: Disciplined Secondary / Tertiary / Danger-Ghost Weights */}
+                    <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {ot.pdf_path && (
+                          <>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => openCloudFile(ot.pdf_path)}
+                            >
+                              <FileText className="w-3.5 h-3.5 text-[var(--pf-info)]" />
+                              Ver PDF
+                            </Button>
+                            <Button
+                              variant="tertiary"
+                              size="sm"
+                              onClick={() => shareWorkOrderPdf(ot)}
+                            >
+                              <Share2 className="w-3.5 h-3.5 text-[var(--pf-ok)]" />
+                              WhatsApp
+                            </Button>
+                          </>
+                        )}
+                        {ot.invoice_file_path && (
+                          <Button
+                            variant="tertiary"
+                            size="sm"
+                            onClick={() => openCloudFile(ot.invoice_file_path)}
+                          >
+                            <FileCheck2 className="w-3.5 h-3.5 text-[var(--pf-accent)]" />
+                            Ver Factura
+                          </Button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <Button variant="secondary" size="sm" onClick={() => openEditModal(ot)}>
+                          <Receipt className="w-3.5 h-3.5" />
+                          Estado / Factura
+                        </Button>
+                        <IconButton
+                          variant="danger-ghost"
+                          size="sm"
+                          onClick={() => handleDeleteOt(ot)}
+                          title="Eliminar OT"
                         >
-                          <FileCheck2 className="w-3.5 h-3.5" />
-                          Ver Factura
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(ot)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold"
-                      >
-                        <Receipt className="w-3.5 h-3.5" />
-                        Estado / Factura
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteOt(ot)}
-                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
-                        title="Eliminar OT"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                          <Trash2 className="w-4 h-4" />
+                        </IconButton>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </>
+        </div>
       ) : (
-        /* Providers Catalog Tab */
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900">Proveedores Habituales</h2>
-              <p className="text-xs text-slate-500">
-                Agregá, desactivá o quitá talleres, repuesteras y estaciones de servicio en cualquier momento.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowProvModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              Nuevo Proveedor
-            </button>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-            {providers
-              .slice()
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((p) => (
-                <div
-                  key={p.id}
-                  className={`p-3.5 flex items-center justify-between gap-3 ${!p.is_active ? 'opacity-50' : ''}`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-bold text-sm text-slate-900">{p.name}</p>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
-                        {p.category}
-                      </span>
-                    </div>
-                    {(p.phone || p.address) && (
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {[p.phone, p.address].filter(Boolean).join(' · ')}
-                      </p>
-                    )}
+        /* Providers Catalog — Open Hairline List */
+        <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
+          {providers
+            .slice()
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((p) => (
+              <div
+                key={p.id}
+                className={`px-2 py-3 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition ${
+                  !p.is_active ? 'opacity-45' : ''
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="font-semibold text-sm text-[var(--pf-ink)]">{p.name}</p>
+                    <MetaTag>{p.category}</MetaTag>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleProvider(p)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                        p.is_active
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {p.is_active ? 'Activo' : 'Inactivo'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteProvider(p)}
-                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
-                      title="Eliminar proveedor"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  {(p.phone || p.address) && (
+                    <p className="text-xs text-[var(--pf-ink-muted)] mt-0.5">
+                      {[p.phone, p.address].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
                 </div>
-              ))}
-          </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleProvider(p)}
+                    className="cursor-pointer"
+                  >
+                    <StatusBadge tone={p.is_active ? 'ok' : 'neutral'}>
+                      {p.is_active ? 'Activo' : 'Inactivo'}
+                    </StatusBadge>
+                  </button>
+                  <IconButton
+                    variant="danger-ghost"
+                    size="sm"
+                    onClick={() => handleDeleteProvider(p)}
+                    title="Eliminar proveedor"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </IconButton>
+                </div>
+              </div>
+            ))}
         </div>
       )}
 
       {/* === MODAL: NUEVA ORDEN DE TRABAJO === */}
       {showNewOt && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
-            <div
-              className={`px-5 py-4 flex items-center justify-between shrink-0 ${
-                otType === 'GASOIL' ? 'bg-amber-500 text-slate-950' : 'bg-slate-950 text-white'
-              }`}
-            >
-              <div>
-                <h3 className="font-extrabold text-base flex items-center gap-2">
-                  {otType === 'GASOIL' ? (
-                    <>
-                      <Fuel className="w-5 h-5" />
-                      Emitir Orden de Gasoil
-                    </>
-                  ) : (
-                    'Emitir Nueva Orden de Trabajo'
-                  )}
-                </h3>
-                <p
-                  className={`text-xs ${
-                    otType === 'GASOIL' ? 'text-slate-900/80' : 'text-slate-300'
-                  }`}
+        <Modal
+          eyebrow={otType === 'GASOIL' ? 'Combustible · Serie 121+' : 'Emisión Oficial de Orden'}
+          eyebrowTone={otType === 'GASOIL' ? 'warn' : 'accent'}
+          title={
+            otType === 'GASOIL' ? (
+              <>
+                <Fuel className="w-4 h-4 text-[#e09a32]" />
+                Emitir Orden de Gasoil
+              </>
+            ) : (
+              'Emitir Nueva Orden de Trabajo'
+            )
+          }
+          size="lg"
+          onClose={() => setShowNewOt(false)}
+        >
+          <form onSubmit={handleCreateWorkOrder} className="flex-1 overflow-y-auto p-5 space-y-4">
+            {otError && <AlertBanner tone="danger">{otError}</AlertBanner>}
+
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['INTERPROVINCIAL', 'Interprovincial SRL'],
+                  ['OTAPEYA', 'Otapeya Logística SA'],
+                ] as const
+              ).map(([val, lbl]) => (
+                <ChoiceOption
+                  key={val}
+                  active={otCompany === val}
+                  onClick={() => handleCompanySwitch(val)}
                 >
-                  {otType === 'GASOIL'
-                    ? 'Numeración propia de Gasoil (serie 121+) y solo proveedores de combustible.'
-                    : 'Genera el PDF oficial y lo archiva automáticamente en tu carpeta de la nube.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowNewOt(false)}
-                className={`p-1.5 rounded-xl ${
-                  otType === 'GASOIL'
-                    ? 'hover:bg-amber-600/30 text-slate-900'
-                    : 'hover:bg-slate-800 text-slate-300'
-                }`}
-              >
-                <X className="w-5 h-5" />
-              </button>
+                  {lbl}
+                </ChoiceOption>
+              ))}
             </div>
 
-            <form onSubmit={handleCreateWorkOrder} className="flex-1 overflow-y-auto p-5 space-y-4">
-              {otError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{otError}</span>
-                </div>
-              )}
-
-              {/* Company + Number + Date */}
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ['INTERPROVINCIAL', 'Interprovincial SRL'],
-                    ['OTAPEYA', 'Otapeya Logística SA'],
-                  ] as const
-                ).map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => handleCompanySwitch(val)}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border transition ${
-                      otCompany === val
-                        ? val === 'OTAPEYA'
-                          ? 'bg-violet-600 text-white border-violet-600'
-                          : 'bg-sky-600 text-white border-sky-600'
-                        : 'bg-white text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    N° OT *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={otNumber}
-                    onChange={(e) => setOtNumber(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-extrabold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Fecha *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={issueDate}
-                    onChange={(e) => setIssueDate(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Rubro
-                  </label>
-                  <select
-                    value={category}
-                    disabled={otType === 'GASOIL'}
-                    onChange={(e) => setCategory(e.target.value as OtCategory)}
-                    className="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white disabled:bg-amber-50 disabled:text-amber-950"
-                  >
-                    {modalCategories.map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Coupled Vehicle + Semi + Driver */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <p className="text-[11px] font-bold text-slate-500 uppercase">
-                  Unidad, Semi y Chofer (al elegir unidad se completa chofer/semi/empresa solo)
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Tractor / Chasis
-                    </label>
-                    <select
-                      value={vehicleId}
-                      onChange={(e) => handleSelectVehicle(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-                    >
-                      <option value="">— Seleccionar patente —</option>
-                      {activeTractorsAndChasis.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.plate} · {v.brand || v.asset_type} ({companyLabel(v.company)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Semirremolque (opcional)
-                    </label>
-                    <select
-                      value={semiId}
-                      onChange={(e) => setSemiId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-                    >
-                      <option value="">— Sin semirremolque —</option>
-                      {activeSemis.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.plate} ({companyLabel(v.company)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {!vehicleId && (
-                  <input
-                    type="text"
-                    value={customVehiclePlate}
-                    onChange={(e) => setCustomVehiclePlate(e.target.value)}
-                    placeholder="O escribir equipo/patente manual (ej. SAMPI)"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-                  />
-                )}
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Chofer / Empleado autorizado
-                  </label>
-                  <select
-                    value={driverId}
-                    onChange={(e) => handleSelectDriver(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-                  >
-                    <option value="">— Seleccionar chofer —</option>
-                    {activeDrivers.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.full_name} ({companyLabel(d.company)})
-                      </option>
-                    ))}
-                  </select>
-                  {!driverId && (
-                    <input
-                      type="text"
-                      value={customDriverName}
-                      onChange={(e) => setCustomDriverName(e.target.value)}
-                      placeholder="O escribir nombre eventual (ej. operario SAMPI / depósito)"
-                      className="w-full mt-2 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Provider Selector + Inline Add */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-slate-500 uppercase">
-                    {otType === 'GASOIL'
-                      ? 'Estación / Proveedor de Gasoil *'
-                      : 'Asignado a (Proveedor) *'}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowQuickProvider((v) => !v)}
-                    className="text-xs font-bold text-sky-700 hover:underline"
-                  >
-                    {showQuickProvider ? 'Cancelar nuevo' : '+ Agregar proveedor nuevo'}
-                  </button>
-                </div>
-
-                {showQuickProvider ? (
-                  <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 space-y-2">
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={quickProvName}
-                        onChange={(e) => setQuickProvName(e.target.value)}
-                        placeholder={
-                          otType === 'GASOIL'
-                            ? 'Ej. Shell / Puma / YPF...'
-                            : 'Nombre del proveedor nuevo...'
-                        }
-                        className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-                      />
-                      <select
-                        value={quickProvCat}
-                        disabled={otType === 'GASOIL'}
-                        onChange={(e) => setQuickProvCat(e.target.value as OtCategory)}
-                        className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white disabled:bg-amber-50"
-                      >
-                        {modalCategories.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.value}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleQuickAddProvider}
-                      className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold"
-                    >
-                      Guardar y seleccionar
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <select
-                      value={providerId}
-                      onChange={(e) => handleSelectProvider(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
-                    >
-                      <option value="">
-                        {otType === 'GASOIL'
-                          ? '— Elegir estación (Petroeste, Cucchiara, Axion, YPF Ruta) —'
-                          : '— Elegir proveedor habitual —'}
-                      </option>
-                      {modalProviders.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} {otType === 'GASOIL' ? '' : `(${p.category})`}
-                        </option>
-                      ))}
-                    </select>
-                    {!providerId && (
-                      <input
-                        type="text"
-                        value={customProviderName}
-                        onChange={(e) => setCustomProviderName(e.target.value)}
-                        placeholder="O escribir proveedor eventual sin guardar en catálogo..."
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-
-              {category === 'COMBUSTIBLE' && (
-                <div>
-                  <label className="block text-[11px] font-bold text-amber-700 uppercase mb-1">
-                    Litros de Gasoil autorizados (opcional)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={fuelLiters}
-                    onChange={(e) => setFuelLiters(e.target.value)}
-                    placeholder="Ej. 90 o 250"
-                    className="w-full px-3 py-2.5 rounded-xl border border-amber-300 bg-amber-50/40 text-sm font-bold"
-                  />
-                </div>
-              )}
-
-              {/* Tasks */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Tareas a realizar / Compra o carga autorizada *
-                </label>
-                <textarea
-                  rows={4}
+            <div className="grid grid-cols-3 gap-2.5">
+              <Field label="N° OT *">
+                <TextInput
+                  type="number"
                   required
-                  value={tasks}
-                  onChange={(e) => setTasks(e.target.value)}
-                  placeholder="Ej. Reparación de neumático radial, parche y balanceo de dos ruedas..."
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  mono
+                  value={otNumber}
+                  onChange={(e) => setOtNumber(e.target.value)}
+                  className="font-bold"
                 />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Autorizado por (firma)
-                  </label>
-                  <input
-                    type="text"
-                    value={authorizedBy}
-                    onChange={(e) => setAuthorizedBy(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-                  />
-                </div>
-              </div>
-
-              <details className="text-xs text-slate-600">
-                <summary className="cursor-pointer font-semibold text-slate-700">
-                  Ver / editar texto de CONDICIONES del PDF
-                </summary>
-                <textarea
-                  rows={4}
-                  value={conditionsText}
-                  onChange={(e) => setConditionsText(e.target.value)}
-                  className="w-full mt-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                />
-              </details>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowNewOt(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingOt}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-2 disabled:opacity-50"
-                >
-                  {savingOt ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Generando y archivando...
-                    </>
-                  ) : (
-                    <>
-                      <FileText className="w-4 h-4" />
-                      Emitir OT y Guardar en Nube
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* === MODAL: EDITAR ESTADO Y ADJUNTAR FACTURA === */}
-      {editingOt && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-slate-900">
-                  OT N° {editingOt.ot_number} — Estado y Factura
-                </h3>
-                <p className="text-xs text-slate-500">{editingOt.provider_name}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingOt(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100"
-              >
-                <X className="w-5 h-5 text-slate-500" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveEditOt} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
-              {/* Upload Invoice first -> auto-reads AFIP/ARCA QR */}
-              <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5 flex items-center gap-1.5">
-                  <QrCode className="w-4 h-4 text-sky-600" />
-                  Subir Factura (lee el QR AFIP/ARCA automático)
-                </label>
-                <label className="flex flex-col items-center justify-center gap-1.5 p-4 border-2 border-dashed border-sky-300 bg-sky-50/40 rounded-xl cursor-pointer hover:border-sky-500 transition">
-                  {scanningQr ? (
-                    <Loader2 className="w-5 h-5 text-sky-600 animate-spin" />
-                  ) : (
-                    <Upload className="w-5 h-5 text-sky-600" />
-                  )}
-                  <span className="text-xs font-bold text-slate-800 text-center">
-                    {scanningQr
-                      ? 'Leyendo código QR AFIP/ARCA de la factura...'
-                      : invoiceFile
-                        ? `Factura cargada: ${invoiceFile.name}`
-                        : editingOt.invoice_file_name
-                          ? `Reemplazar factura (${editingOt.invoice_file_name})`
-                          : 'Tocá para subir PDF o sacar foto a la factura'}
-                  </span>
-                  <span className="text-[11px] text-slate-500 text-center">
-                    Completa automáticamente N° de comprobante, monto final y estado FACTURADA
-                  </span>
-                  <input
-                    type="file"
-                    accept="application/pdf,image/*"
-                    onChange={handleInvoiceFileSelected}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-
-              {/* QR Success Box + CUIT Cross-Check */}
-              {qrResult && (
-                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 space-y-1.5 text-xs">
-                  <div className="flex items-center gap-1.5 font-extrabold text-emerald-950">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>
-                      QR AFIP/ARCA leído: {qrResult.tipoCmpLabel} ({qrResult.formattedNumber})
-                    </span>
-                  </div>
-                  <p className="text-emerald-900">
-                    Total:{' '}
-                    <strong>
-                      ${qrResult.importeArs.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
-                    </strong>
-                    {qrResult.moneda !== 'PES'
-                      ? ` (${qrResult.moneda} ${qrResult.importe} · cotiz. ${qrResult.cotizacion})`
-                      : ''}
-                    {qrResult.fecha ? ` · Fecha: ${formatDateAr(qrResult.fecha)}` : ''}
-                  </p>
-                  <p className="text-[11px] text-emerald-800">
-                    {qrResult.cuitEmisor ? `CUIT Emisor: ${qrResult.cuitEmisor}` : ''}
-                    {qrResult.nroDocRec ? ` · Receptor: ${qrResult.nroDocRec}` : ''}
-                    {qrResult.codAut ? ` · CAE: ${qrResult.codAut}` : ''}
-                  </p>
-
-                  {editingOt.company === 'INTERPROVINCIAL' &&
-                    qrResult.nroDocRec === '33-71733189-9' && (
-                      <p className="mt-1 p-2 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 font-bold text-[11px]">
-                        Atención: esta factura está emitida a CUIT 33-71733189-9 (Otapeya Logística SA), pero la OT es de Interprovincial.
-                      </p>
-                    )}
-
-                  {editingOt.company === 'OTAPEYA' &&
-                    qrResult.nroDocRec &&
-                    qrResult.nroDocRec !== '33-71733189-9' && (
-                      <p className="mt-1 p-2 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 font-bold text-[11px]">
-                        Atención: la OT es de Otapeya (CUIT 33-71733189-9), pero esta factura figura emitida al CUIT {qrResult.nroDocRec}.
-                      </p>
-                    )}
-                </div>
-              )}
-
-              {qrNotice && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-                  <span>{qrNotice}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    N° Comprobante / Factura
-                  </label>
-                  <input
-                    type="text"
-                    value={editInvoiceNum}
-                    onChange={(e) => setEditInvoiceNum(e.target.value)}
-                    placeholder="A-0001-00004821"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    Precio Final ($)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editFinalAmount}
-                    onChange={(e) => setEditFinalAmount(e.target.value)}
-                    placeholder="185450.50"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                  Estado de la OT
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['EMITIDA', 'EN_CURSO', 'FACTURADA', 'ANULADA'] as OtStatus[]).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setEditStatus(st)}
-                      className={`py-2 rounded-xl text-xs font-bold border ${
-                        editStatus === st
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-600 border-slate-200'
-                      }`}
-                    >
-                      {st.replace('_', ' ')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                  Observaciones
-                </label>
-                <textarea
-                  rows={2}
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingOt(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEdit || scanningQr}
-                  className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-60"
-                >
-                  {savingEdit ? 'Guardando...' : 'Guardar Cambios'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* === MODAL: NUEVO PROVEEDOR === */}
-      {showProvModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900">Agregar Proveedor Habitual</h3>
-              <button
-                type="button"
-                onClick={() => setShowProvModal(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100"
-              >
-                <X className="w-5 h-5 text-slate-500" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateProvider} className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                  Nombre del Proveedor *
-                </label>
-                <input
-                  type="text"
+              </Field>
+              <Field label="Fecha *">
+                <TextInput
+                  type="date"
                   required
-                  value={provName}
-                  onChange={(e) => setProvName(e.target.value)}
-                  placeholder="Ej. Gomería Sur / Taller López"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  mono
+                  value={issueDate}
+                  onChange={(e) => setIssueDate(e.target.value)}
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                  Rubro principal
-                </label>
-                <select
-                  value={provCat}
-                  onChange={(e) => setProvCat(e.target.value as OtCategory)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+              </Field>
+              <Field label="Rubro">
+                <SelectInput
+                  value={category}
+                  disabled={otType === 'GASOIL'}
+                  onChange={(e) => setCategory(e.target.value as OtCategory)}
                 >
-                  {CATEGORIES.map((c) => (
+                  {modalCategories.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
                     </option>
                   ))}
-                </select>
+                </SelectInput>
+              </Field>
+            </div>
+
+            <div className="p-3.5 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)] space-y-3">
+              <p className="pf-eyebrow">
+                Unidad, Semi y Chofer (al elegir unidad completa conjunto automáticamente)
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <Field label="Tractor / Chasis">
+                  <SelectInput
+                    value={vehicleId}
+                    onChange={(e) => handleSelectVehicle(e.target.value)}
+                  >
+                    <option value="">— Seleccionar patente —</option>
+                    {activeTractorsAndChasis.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.plate} · {v.brand || v.asset_type} ({companyLabel(v.company)})
+                      </option>
+                    ))}
+                  </SelectInput>
+                </Field>
+
+                <Field label="Semirremolque (opcional)">
+                  <SelectInput value={semiId} onChange={(e) => setSemiId(e.target.value)}>
+                    <option value="">— Sin semirremolque —</option>
+                    {activeSemis.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.plate} ({companyLabel(v.company)})
+                      </option>
+                    ))}
+                  </SelectInput>
+                </Field>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    Teléfono (opcional)
-                  </label>
-                  <input
+
+              {!vehicleId && (
+                <TextInput
+                  type="text"
+                  value={customVehiclePlate}
+                  onChange={(e) => setCustomVehiclePlate(e.target.value)}
+                  placeholder="O escribir equipo/patente manual (ej. SAMPI)"
+                />
+              )}
+
+              <Field label="Chofer / Empleado autorizado">
+                <SelectInput value={driverId} onChange={(e) => handleSelectDriver(e.target.value)}>
+                  <option value="">— Seleccionar chofer —</option>
+                  {activeDrivers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.full_name} ({companyLabel(d.company)})
+                    </option>
+                  ))}
+                </SelectInput>
+                {!driverId && (
+                  <TextInput
                     type="text"
-                    value={provPhone}
-                    onChange={(e) => setProvPhone(e.target.value)}
-                    placeholder="291-..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    value={customDriverName}
+                    onChange={(e) => setCustomDriverName(e.target.value)}
+                    placeholder="O escribir nombre eventual (ej. operario SAMPI / depósito)"
+                    className="mt-2"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    Dirección (opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={provAddress}
-                    onChange={(e) => setProvAddress(e.target.value)}
-                    placeholder="Bahía Blanca"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
+                )}
+              </Field>
+            </div>
+
+            <Field
+              label={
+                otType === 'GASOIL'
+                  ? 'Estación / Proveedor de Gasoil *'
+                  : 'Asignado a (Proveedor) *'
+              }
+              rightSlot={
                 <button
                   type="button"
-                  onClick={() => setShowProvModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+                  onClick={() => setShowQuickProvider((v) => !v)}
+                  className="text-xs font-semibold text-[var(--pf-accent)] hover:underline cursor-pointer"
                 >
-                  Cancelar
+                  {showQuickProvider ? 'Cancelar nuevo' : '+ Agregar proveedor nuevo'}
                 </button>
-                <button
-                  type="submit"
-                  disabled={savingProv}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-60"
-                >
-                  {savingProv ? 'Guardando...' : 'Guardar Proveedor'}
-                </button>
+              }
+            >
+              {showQuickProvider ? (
+                <div className="p-3 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)] space-y-2">
+                  <div className="flex gap-2">
+                    <TextInput
+                      type="text"
+                      value={quickProvName}
+                      onChange={(e) => setQuickProvName(e.target.value)}
+                      placeholder={
+                        otType === 'GASOIL'
+                          ? 'Ej. Shell / Puma / YPF...'
+                          : 'Nombre del proveedor nuevo...'
+                      }
+                      className="flex-1"
+                    />
+                    <SelectInput
+                      value={quickProvCat}
+                      disabled={otType === 'GASOIL'}
+                      onChange={(e) => setQuickProvCat(e.target.value as OtCategory)}
+                      className="w-auto"
+                    >
+                      {modalCategories.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.value}
+                        </option>
+                      ))}
+                    </SelectInput>
+                  </div>
+                  <Button variant="primary" size="sm" onClick={handleQuickAddProvider}>
+                    Guardar y seleccionar
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <SelectInput
+                    value={providerId}
+                    onChange={(e) => handleSelectProvider(e.target.value)}
+                  >
+                    <option value="">
+                      {otType === 'GASOIL'
+                        ? '— Elegir estación (Petroeste, Cucchiara, Axion, YPF Ruta) —'
+                        : '— Elegir proveedor habitual —'}
+                    </option>
+                    {modalProviders.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} {otType === 'GASOIL' ? '' : `(${p.category})`}
+                      </option>
+                    ))}
+                  </SelectInput>
+                  {!providerId && (
+                    <TextInput
+                      type="text"
+                      value={customProviderName}
+                      onChange={(e) => setCustomProviderName(e.target.value)}
+                      placeholder="O escribir proveedor eventual sin guardar en catálogo..."
+                    />
+                  )}
+                </div>
+              )}
+            </Field>
+
+            {category === 'COMBUSTIBLE' && (
+              <Field label="Litros de Gasoil autorizados (opcional)">
+                <TextInput
+                  type="number"
+                  step="0.5"
+                  mono
+                  value={fuelLiters}
+                  onChange={(e) => setFuelLiters(e.target.value)}
+                  placeholder="Ej. 90 o 250"
+                  className="font-bold"
+                />
+              </Field>
+            )}
+
+            <Field label="Tareas a realizar / Compra o carga autorizada *">
+              <TextArea
+                rows={4}
+                required
+                value={tasks}
+                onChange={(e) => setTasks(e.target.value)}
+                placeholder="Ej. Reparación de neumático radial, parche y balanceo de dos ruedas..."
+              />
+            </Field>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Autorizado por (firma)">
+                <TextInput
+                  type="text"
+                  value={authorizedBy}
+                  onChange={(e) => setAuthorizedBy(e.target.value)}
+                />
+              </Field>
+            </div>
+
+            <details className="text-xs text-[var(--pf-ink-secondary)]">
+              <summary className="cursor-pointer font-semibold text-[var(--pf-ink)]">
+                Ver / editar texto de CONDICIONES del PDF
+              </summary>
+              <TextArea
+                rows={4}
+                value={conditionsText}
+                onChange={(e) => setConditionsText(e.target.value)}
+                className="mt-2"
+              />
+            </details>
+
+            <ModalFooter>
+              <Button variant="tertiary" onClick={() => setShowNewOt(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={savingOt}>
+                {savingOt ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Generando y archivando...
+                  </>
+                ) : (
+                  <>
+                    <FileText className="w-3.5 h-3.5" />
+                    Emitir OT y Guardar en Nube
+                  </>
+                )}
+              </Button>
+            </ModalFooter>
+          </form>
+        </Modal>
+      )}
+
+      {/* === MODAL: EDITAR ESTADO Y ADJUNTAR FACTURA === */}
+      {editingOt && (
+        <Modal
+          eyebrow="Facturación y Estado"
+          title={`OT N° ${editingOt.ot_number} — ${editingOt.provider_name}`}
+          size="sm"
+          onClose={() => setEditingOt(null)}
+        >
+          <form onSubmit={handleSaveEditOt} className="p-5 space-y-4 overflow-y-auto">
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <QrCode className="w-3.5 h-3.5 text-[var(--pf-accent)]" />
+                  Subir Factura (lectura automática QR AFIP/ARCA)
+                </span>
+              }
+            >
+              <FileDropzone
+                accept="application/pdf,image/*"
+                onChange={handleInvoiceFileSelected}
+                icon={
+                  scanningQr ? (
+                    <Loader2 className="w-5 h-5 text-[var(--pf-accent)] animate-spin" />
+                  ) : (
+                    <Upload className="w-5 h-5 text-[var(--pf-ink-muted)]" />
+                  )
+                }
+                title={
+                  scanningQr
+                    ? 'Leyendo código QR AFIP/ARCA de la factura...'
+                    : invoiceFile
+                      ? `Factura cargada: ${invoiceFile.name}`
+                      : editingOt.invoice_file_name
+                        ? `Reemplazar factura (${editingOt.invoice_file_name})`
+                        : 'Tocá para subir PDF o sacar foto a la factura'
+                }
+                subtitle="Completa automáticamente N° de comprobante, monto final y estado FACTURADA"
+              />
+            </Field>
+
+            {qrResult && (
+              <AlertBanner
+                tone="ok"
+                title={`QR AFIP/ARCA leído: ${qrResult.tipoCmpLabel} (${qrResult.formattedNumber})`}
+              >
+                <p className="text-[var(--pf-ink)]">
+                  Total:{' '}
+                  <strong className="font-mono-tech">
+                    ${qrResult.importeArs.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                  </strong>
+                  {qrResult.moneda !== 'PES'
+                    ? ` (${qrResult.moneda} ${qrResult.importe} · cotiz. ${qrResult.cotizacion})`
+                    : ''}
+                  {qrResult.fecha ? ` · Fecha: ${formatDateAr(qrResult.fecha)}` : ''}
+                </p>
+                <p className="font-mono-tech text-[10px] text-[var(--pf-ink-secondary)] mt-0.5">
+                  {qrResult.cuitEmisor ? `CUIT Emisor: ${qrResult.cuitEmisor}` : ''}
+                  {qrResult.nroDocRec ? ` · Receptor: ${qrResult.nroDocRec}` : ''}
+                  {qrResult.codAut ? ` · CAE: ${qrResult.codAut}` : ''}
+                </p>
+
+                {editingOt.company === 'INTERPROVINCIAL' &&
+                  qrResult.nroDocRec === '33-71733189-9' && (
+                    <p className="mt-2 p-2 rounded-[3px] bg-[var(--pf-warn-soft)] border border-[var(--pf-warn-border)] text-[var(--pf-warn)] font-semibold text-[11px]">
+                      Atención: esta factura está emitida a CUIT 33-71733189-9 (Otapeya Logística SA), pero la OT es de Interprovincial.
+                    </p>
+                  )}
+
+                {editingOt.company === 'OTAPEYA' &&
+                  qrResult.nroDocRec &&
+                  qrResult.nroDocRec !== '33-71733189-9' && (
+                    <p className="mt-2 p-2 rounded-[3px] bg-[var(--pf-warn-soft)] border border-[var(--pf-warn-border)] text-[var(--pf-warn)] font-semibold text-[11px]">
+                      Atención: la OT es de Otapeya (CUIT 33-71733189-9), pero esta factura figura emitida al CUIT {qrResult.nroDocRec}.
+                    </p>
+                  )}
+              </AlertBanner>
+            )}
+
+            {qrNotice && <AlertBanner tone="warn">{qrNotice}</AlertBanner>}
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="N° Comprobante / Factura">
+                <TextInput
+                  type="text"
+                  mono
+                  value={editInvoiceNum}
+                  onChange={(e) => setEditInvoiceNum(e.target.value)}
+                  placeholder="A-0001-00004821"
+                  className="font-semibold"
+                />
+              </Field>
+              <Field label="Precio Final ($)">
+                <TextInput
+                  type="number"
+                  step="0.01"
+                  mono
+                  value={editFinalAmount}
+                  onChange={(e) => setEditFinalAmount(e.target.value)}
+                  placeholder="185450.50"
+                  className="font-semibold"
+                />
+              </Field>
+            </div>
+
+            <Field label="Estado de la OT">
+              <div className="grid grid-cols-2 gap-2">
+                {(['EMITIDA', 'EN_CURSO', 'FACTURADA', 'ANULADA'] as OtStatus[]).map((st) => (
+                  <ChoiceOption
+                    key={st}
+                    active={editStatus === st}
+                    onClick={() => setEditStatus(st)}
+                  >
+                    {st.replace('_', ' ')}
+                  </ChoiceOption>
+                ))}
               </div>
-            </form>
-          </div>
-        </div>
+            </Field>
+
+            <Field label="Observaciones">
+              <TextArea
+                rows={2}
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+              />
+            </Field>
+
+            <ModalFooter>
+              <Button variant="tertiary" onClick={() => setEditingOt(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={savingEdit || scanningQr}>
+                {savingEdit ? 'Guardando...' : 'Guardar Cambios'}
+              </Button>
+            </ModalFooter>
+          </form>
+        </Modal>
+      )}
+
+      {/* === MODAL: NUEVO PROVEEDOR === */}
+      {showProvModal && (
+        <Modal
+          eyebrow="Catálogo"
+          title="Agregar Proveedor Habitual"
+          size="sm"
+          onClose={() => setShowProvModal(false)}
+        >
+          <form onSubmit={handleCreateProvider} className="p-5 space-y-4">
+            <Field label="Nombre del Proveedor *">
+              <TextInput
+                type="text"
+                required
+                value={provName}
+                onChange={(e) => setProvName(e.target.value)}
+                placeholder="Ej. Gomería Sur / Taller López"
+              />
+            </Field>
+            <Field label="Rubro principal">
+              <SelectInput
+                value={provCat}
+                onChange={(e) => setProvCat(e.target.value as OtCategory)}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Teléfono (opcional)">
+                <TextInput
+                  type="text"
+                  mono
+                  value={provPhone}
+                  onChange={(e) => setProvPhone(e.target.value)}
+                  placeholder="291-..."
+                />
+              </Field>
+              <Field label="Dirección (opcional)">
+                <TextInput
+                  type="text"
+                  value={provAddress}
+                  onChange={(e) => setProvAddress(e.target.value)}
+                  placeholder="Bahía Blanca"
+                />
+              </Field>
+            </div>
+            <ModalFooter>
+              <Button variant="tertiary" onClick={() => setShowProvModal(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={savingProv}>
+                {savingProv ? 'Guardando...' : 'Guardar Proveedor'}
+              </Button>
+            </ModalFooter>
+          </form>
+        </Modal>
       )}
     </div>
   );

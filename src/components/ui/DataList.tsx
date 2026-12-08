@@ -1,0 +1,199 @@
+import type { ComponentType, ReactNode } from 'react';
+
+/**
+ * Editorial Page Header — sits flush on canvas with a single bottom hairline rule.
+ */
+export function PageHeader({
+  eyebrow,
+  title,
+  count,
+  description,
+  actions,
+  bottomSlot,
+}: {
+  eyebrow: string;
+  title: string;
+  count?: number;
+  description?: string;
+  actions?: ReactNode;
+  bottomSlot?: ReactNode;
+}) {
+  return (
+    <div className={`border-b border-[var(--pf-border)] ${bottomSlot ? 'space-y-4' : 'pb-5'}`}>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="pf-eyebrow">{eyebrow}</p>
+          <div className="flex items-baseline gap-2.5 mt-1 flex-wrap">
+            <h2 className="text-2xl sm:text-[28px] font-bold tracking-[-0.025em] text-[var(--pf-ink)] leading-tight">
+              {title}
+            </h2>
+            {count !== undefined && (
+              <span className="font-mono-tech text-sm text-[var(--pf-ink-muted)]">({count})</span>
+            )}
+          </div>
+          {description && (
+            <p className="text-xs text-[var(--pf-ink-muted)] mt-1 leading-relaxed">{description}</p>
+          )}
+        </div>
+        {actions && <div className="flex items-center gap-2 shrink-0 flex-wrap">{actions}</div>}
+      </div>
+      {bottomSlot}
+    </div>
+  );
+}
+
+/**
+ * Open Section Header — hairline divider without wrapping content in an unnecessary card.
+ */
+export function SectionHeader({
+  eyebrow,
+  title,
+  meta,
+  icon,
+}: {
+  eyebrow?: string;
+  title: string;
+  meta?: ReactNode;
+  icon?: ReactNode;
+}) {
+  return (
+    <div className="flex items-end justify-between gap-3 border-b border-[var(--pf-border)] pb-2.5">
+      <div className="min-w-0">
+        {eyebrow && (
+          <p className="pf-eyebrow flex items-center gap-1.5">
+            {icon}
+            {eyebrow}
+          </p>
+        )}
+        <h3 className="text-[15px] font-bold tracking-[-0.015em] text-[var(--pf-ink)] mt-0.5 flex items-center gap-1.5">
+          {!eyebrow && icon}
+          {title}
+        </h3>
+      </div>
+      {meta && (
+        <span className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)] shrink-0">
+          {meta}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Quiet Empty State — uses open top/bottom dashed rules instead of an empty floating card box.
+ */
+export function EmptyState({
+  icon,
+  title,
+  description,
+}: {
+  icon?: ReactNode;
+  title: string;
+  description?: ReactNode;
+}) {
+  return (
+    <div className="border-y border-dashed border-[var(--pf-border-strong)] py-10 px-6 text-center space-y-1.5">
+      {icon && <div className="flex justify-center text-[var(--pf-ink-faint)] mb-2">{icon}</div>}
+      <p className="text-sm font-semibold text-[var(--pf-ink)]">{title}</p>
+      {description && (
+        <p className="text-xs text-[var(--pf-ink-muted)] max-w-md mx-auto leading-relaxed">
+          {description}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function ProgressBar({
+  percent,
+  tone = 'ink',
+  size = 'sm',
+  className = '',
+}: {
+  percent: number;
+  tone?: 'ok' | 'warn' | 'danger' | 'ink' | 'accent';
+  size?: 'xs' | 'sm';
+  className?: string;
+}) {
+  const fill =
+    tone === 'ok'
+      ? 'bg-[var(--pf-ok)]'
+      : tone === 'warn'
+        ? 'bg-[var(--pf-warn)]'
+        : tone === 'danger'
+          ? 'bg-[var(--pf-danger)]'
+          : tone === 'accent'
+            ? 'bg-[var(--pf-accent)]'
+            : 'bg-[var(--pf-ink)]';
+
+  const height = size === 'xs' ? 'h-1' : 'h-1.5';
+
+  return (
+    <div className={`${height} w-full bg-[var(--pf-inset)] overflow-hidden ${className}`}>
+      <div
+        className={`h-full transition-all duration-200 ${fill}`}
+        style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Sidebar Navigation Item — Level -1 rail item with 2.5px left indicator and tabular badge.
+ */
+export function SidebarNavItem({
+  label,
+  icon: Icon,
+  active,
+  collapsed,
+  badge,
+  onClick,
+}: {
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  active: boolean;
+  collapsed: boolean;
+  badge?: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={collapsed ? label : undefined}
+      aria-current={active ? 'page' : undefined}
+      className={`relative w-full h-9 flex items-center ${
+        collapsed ? 'justify-center px-0' : 'justify-between px-3'
+      } rounded-[4px] text-[13px] transition-colors duration-100 cursor-pointer ${
+        active
+          ? 'bg-[var(--pf-rail-elevated)] text-white font-semibold'
+          : 'text-[#9aa4ae] hover:text-[#eef1f3] hover:bg-white/5 font-medium'
+      }`}
+    >
+      {active && (
+        <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] bg-[#2ea68a] rounded-r-[2px]" />
+      )}
+      <span className="flex items-center gap-2.5 min-w-0">
+        <span className="relative">
+          <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#2ea68a]' : 'text-[#7c8792]'}`} />
+          {collapsed && badge && badge > 0 ? (
+            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-[1px] bg-[#e86254]" />
+          ) : null}
+        </span>
+        {!collapsed && <span className="truncate">{label}</span>}
+      </span>
+
+      {!collapsed && badge && badge > 0 ? (
+        <span
+          className={`font-mono-tech px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold ${
+            active
+              ? 'bg-[#e86254] text-white'
+              : 'bg-[#e86254]/20 text-[#f38c82] border border-[#e86254]/30'
+          }`}
+        >
+          {badge}
+        </span>
+      ) : null}
+    </button>
+  );
+}

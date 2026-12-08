@@ -412,14 +412,14 @@ export function statusBadgeStyle(status: ItemTrafficStatus | OverallAptitude): s
   switch (status) {
     case 'APTO':
     case 'VIGENTE':
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      return 'bg-[var(--pf-ok-soft)] text-[var(--pf-ok)] border-[var(--pf-ok-border)]';
     case 'POR_VENCER':
-      return 'bg-amber-100 text-amber-800 border-amber-200';
+      return 'bg-[var(--pf-warn-soft)] text-[var(--pf-warn)] border-[var(--pf-warn-border)]';
     case 'NO_APTO':
     case 'VENCIDO':
     case 'FALTANTE':
     case 'SIN_CLAUSULA':
-      return 'bg-rose-100 text-rose-800 border-rose-200';
+      return 'bg-[var(--pf-danger-soft)] text-[var(--pf-danger)] border-[var(--pf-danger-border)]';
   }
 }
 
@@ -429,8 +429,8 @@ export function companyLabel(company: 'INTERPROVINCIAL' | 'OTAPEYA'): string {
 
 export function companyBadgeStyle(company: 'INTERPROVINCIAL' | 'OTAPEYA'): string {
   return company === 'OTAPEYA'
-    ? 'bg-violet-100 text-violet-800 border-violet-200'
-    : 'bg-sky-100 text-sky-800 border-sky-200';
+    ? 'bg-[var(--pf-info-soft)] text-[var(--pf-info)] border-[var(--pf-info-border)]'
+    : 'bg-[var(--pf-accent-soft)] text-[var(--pf-accent)] border-[var(--pf-accent-border)]';
 }
 
 export function statusLabel(status: ItemTrafficStatus | OverallAptitude): string {

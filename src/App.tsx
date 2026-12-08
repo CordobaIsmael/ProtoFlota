@@ -2,9 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  AlertCircle,
   BarChart3,
-  CheckCircle2,
   ClipboardList,
   FileStack,
   KeyRound,
@@ -32,6 +30,7 @@ import { PdfBundleModal, type PdfBundleInitialSelection } from './components/Pdf
 import { ReportsIncidentsTab } from './components/ReportsIncidentsTab';
 import { SettingsGpsTab } from './components/SettingsGpsTab';
 import { WorkOrdersTab } from './components/WorkOrdersTab';
+import { AlertBanner, Button, Field, SidebarNavItem, TextInput } from './components/ui';
 import { supabase } from './lib/supabase';
 import type {
   ActiveSet,
@@ -270,8 +269,13 @@ export function App() {
 
   if (!authReady || (session && profileLoading)) {
     return (
-      <div className="min-h-screen bg-[#0b1110] flex items-center justify-center text-emerald-300 text-sm font-semibold">
-        Verificando acceso a ProtoFlota...
+      <div className="min-h-screen bg-[#0c0e10] flex items-center justify-center">
+        <div className="flex items-center gap-3 px-4 py-2.5 border border-[#242a30] rounded-[4px] bg-[#131619]">
+          <span className="w-2 h-2 rounded-[1px] bg-[#2ea68a]" />
+          <span className="font-mono-tech text-xs tracking-wider uppercase text-[#eef1f3]">
+            Verificando acceso a ProtoFlota...
+          </span>
+        </div>
       </div>
     );
   }
@@ -282,69 +286,60 @@ export function App() {
 
   if (recoveryMode) {
     return (
-      <div className="min-h-screen bg-[#16342c] flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-[#fffdf9] rounded-3xl shadow-2xl border border-[#e4dac7] p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#16342c] text-[#f5efe4] flex items-center justify-center shrink-0">
-              <KeyRound className="w-5 h-5" />
+      <div className="min-h-screen bg-[#111416] pf-tech-grid flex items-center justify-center p-4">
+        <div
+          style={{ boxShadow: 'var(--pf-shadow-modal)' }}
+          className="w-full max-w-md bg-[var(--pf-surface)] rounded-[6px] border border-[var(--pf-border)] overflow-hidden"
+        >
+          <div className="px-6 py-5 border-b border-[var(--pf-divider)] flex items-center gap-3">
+            <div className="w-9 h-9 rounded-[4px] bg-[#111416] text-white flex items-center justify-center shrink-0">
+              <KeyRound className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-slate-900">Definir Nueva Contraseña</h2>
-              <p className="text-xs text-slate-500">Usá al menos 12 caracteres únicos.</p>
+              <p className="pf-eyebrow">Seguridad de Cuenta</p>
+              <h2 className="text-base font-bold text-[var(--pf-ink)]">Definir Nueva Contraseña</h2>
             </div>
           </div>
 
-          {passwordError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{passwordError}</span>
-            </div>
-          )}
+          <div className="p-6 space-y-4">
+            <p className="text-xs text-[var(--pf-ink-muted)]">
+              Definí una contraseña única de al menos 12 caracteres para acceder a la consola.
+            </p>
 
-          {passwordOk && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>Contraseña actualizada correctamente. Ingresando...</span>
-            </div>
-          )}
+            {passwordError && <AlertBanner tone="danger">{passwordError}</AlertBanner>}
 
-          <form onSubmit={handleUpdateRecoveredPassword} className="space-y-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                Nueva contraseña (mín. 12 caracteres)
-              </label>
-              <input
-                type="password"
-                required
-                minLength={12}
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                Repetir contraseña
-              </label>
-              <input
-                type="password"
-                required
-                minLength={12}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={savingPassword}
-              className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold disabled:opacity-60"
-            >
-              {savingPassword ? 'Guardando...' : 'Guardar nueva contraseña'}
-            </button>
-          </form>
+            {passwordOk && (
+              <AlertBanner tone="ok">
+                Contraseña actualizada correctamente. Ingresando...
+              </AlertBanner>
+            )}
+
+            <form onSubmit={handleUpdateRecoveredPassword} className="space-y-4">
+              <Field label="Nueva contraseña (mín. 12 caracteres)">
+                <TextInput
+                  type="password"
+                  required
+                  minLength={12}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </Field>
+              <Field label="Repetir contraseña">
+                <TextInput
+                  type="password"
+                  required
+                  minLength={12}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </Field>
+              <Button type="submit" variant="primary" size="lg" fullWidth disabled={savingPassword}>
+                {savingPassword ? 'Guardando...' : 'Guardar nueva contraseña'}
+              </Button>
+            </form>
+          </div>
         </div>
       </div>
     );
@@ -352,25 +347,29 @@ export function App() {
 
   if (!isAuthorizedAdmin) {
     return (
-      <div className="min-h-screen bg-[#16342c] flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-[#fffdf9] rounded-3xl shadow-2xl border border-[#e4dac7] p-6 text-center space-y-4">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 mx-auto">
-            <ShieldAlert className="w-7 h-7" />
+      <div className="min-h-screen bg-[#111416] pf-tech-grid flex items-center justify-center p-4">
+        <div
+          style={{ boxShadow: 'var(--pf-shadow-modal)' }}
+          className="w-full max-w-md bg-[var(--pf-surface)] rounded-[6px] border border-[var(--pf-border)] p-6 space-y-5"
+        >
+          <div className="flex items-start gap-3 border-b border-[var(--pf-divider)] pb-4">
+            <div className="w-10 h-10 rounded-[4px] bg-[var(--pf-warn-soft)] border border-[var(--pf-warn-border)] text-[var(--pf-warn)] flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="pf-eyebrow">Control de Acceso</p>
+              <h2 className="text-base font-bold text-[var(--pf-ink)] mt-0.5">
+                Acceso Pendiente de Autorización
+              </h2>
+            </div>
           </div>
-          <div>
-            <h2 className="text-lg font-extrabold text-slate-900">Acceso Pendiente de Autorización</h2>
-            <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-              La cuenta <strong>{session.user.email}</strong> todavía no fue habilitada por Dirección para operar en ProtoFlota.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => supabase.auth.signOut()}
-            className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
-          >
+          <p className="text-xs text-[var(--pf-ink-secondary)] leading-relaxed">
+            La cuenta <strong className="font-mono-tech text-[var(--pf-ink)]">{session.user.email}</strong> todavía no fue habilitada por Dirección para operar en ProtoFlota.
+          </p>
+          <Button variant="primary" size="lg" fullWidth onClick={() => supabase.auth.signOut()}>
             <LogOut className="w-4 h-4" />
             Cerrar sesión
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -456,42 +455,44 @@ export function App() {
     setDriverFilterHint(undefined);
   }
 
+  const activeNavLabel = navItems.find((n) => n.key === tab)?.label ?? 'Tablero';
+  const companyScopeLabel =
+    companyFilter === 'ALL'
+      ? 'Todas las empresas'
+      : companyFilter === 'INTERPROVINCIAL'
+        ? 'Expreso Interprovincial'
+        : 'Otapeya Logística';
+
   return (
-    <div className="min-h-screen bg-[#f5efe4] dark:bg-[#0b1110] flex flex-col md:flex-row transition-colors duration-200">
-      {/* Desktop Collapsible Sidebar — 30% Balsam Green + Brioche Cream active pills + Roma Tomato alerts */}
-      <motion.aside
-        animate={{ width: sidebarCollapsed ? 78 : 256 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-        className="hidden md:flex bg-[#16342c] dark:bg-[#0d1514] text-[#f5efe4] flex-col justify-between p-3 sticky top-0 h-screen shrink-0 border-r border-white/10 overflow-hidden"
+    <div className="min-h-screen bg-[var(--pf-canvas)] text-[var(--pf-ink)] flex flex-col md:flex-row">
+      {/* Level -1: Desktop Structural Carbon Rail */}
+      <aside
+        style={{ width: sidebarCollapsed ? 64 : 244 }}
+        className="hidden md:flex bg-[var(--pf-rail)] text-[#eef1f3] flex-col justify-between sticky top-0 h-screen shrink-0 border-r border-[var(--pf-rail-border)] transition-[width] duration-150 ease-out overflow-hidden select-none"
       >
-        <div className="space-y-5">
-          {/* Brand + Collapse Toggle */}
-          <div className="flex items-center justify-between gap-2 px-1 pt-1">
+        <div className="flex flex-col min-h-0">
+          {/* Brand Lockup */}
+          <div className="h-[52px] px-3.5 border-b border-[var(--pf-rail-border)] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative w-10 h-10 rounded-full bg-[#f5efe4]/15 border border-[#f5efe4]/25 flex items-center justify-center shrink-0">
-                <Truck className="w-5 h-5 text-[#f5efe4]" />
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#cf432e] ring-2 ring-[#16342c]" />
+              <div className="w-7 h-7 rounded-[4px] bg-[#eef1f3] text-[#111416] flex items-center justify-center font-mono-tech font-bold text-[11px] tracking-tighter shrink-0">
+                PF
               </div>
               {!sidebarCollapsed && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="min-w-0"
-                >
-                  <h1 className="font-extrabold text-base tracking-tight truncate text-[#fffdf9]">
+                <div className="min-w-0">
+                  <h1 className="font-bold text-[13px] tracking-[-0.02em] truncate text-white leading-none">
                     ProtoFlota
                   </h1>
-                  <p className="text-[11px] text-[#f5efe4]/65 truncate">
-                    Interprovincial · Otapeya
+                  <p className="font-mono-tech text-[9px] uppercase tracking-[0.12em] text-[#7c8792] truncate mt-1">
+                    Ops · Control
                   </p>
-                </motion.div>
+                </div>
               )}
             </div>
             <button
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
               title={sidebarCollapsed ? 'Expandir menú [' : 'Colapsar menú ['}
-              className="p-1.5 rounded-xl text-[#f5efe4]/70 hover:text-white hover:bg-white/10 transition shrink-0"
+              className="p-1.5 rounded-[4px] text-[#7c8792] hover:text-white hover:bg-white/8 transition shrink-0 cursor-pointer"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="w-4 h-4" />
@@ -501,20 +502,20 @@ export function App() {
             </button>
           </div>
 
-          {/* Animated Company Switcher */}
+          {/* Company Scope Selector */}
           {!sidebarCollapsed && (
-            <div className="px-1 space-y-1.5">
-              <p className="text-[10px] font-bold text-[#f5efe4]/50 uppercase tracking-wider px-2">
-                Empresa
+            <div className="px-3 py-3.5 border-b border-[var(--pf-rail-border)] space-y-2">
+              <p className="font-mono-tech text-[9px] font-semibold text-[#6b7680] uppercase tracking-[0.14em] px-1">
+                Razón Social
               </p>
-              <div className="grid grid-cols-1 gap-1 bg-black/20 p-1 rounded-2xl">
+              <div className="space-y-0.5">
                 {(
                   [
-                    ['ALL', `Todas (${companyCounts.ALL})`],
-                    ['INTERPROVINCIAL', `Interprovincial (${companyCounts.INTERPROVINCIAL})`],
-                    ['OTAPEYA', `Otapeya (${companyCounts.OTAPEYA})`],
+                    ['ALL', 'Todas', companyCounts.ALL, 'bg-[#eef1f3]'],
+                    ['INTERPROVINCIAL', 'Interprovincial', companyCounts.INTERPROVINCIAL, 'bg-[#2ea68a]'],
+                    ['OTAPEYA', 'Otapeya', companyCounts.OTAPEYA, 'bg-[#6b9ac4]'],
                   ] as const
-                ).map(([val, label]) => {
+                ).map(([val, label, count, dotClass]) => {
                   const active = companyFilter === val;
                   return (
                     <button
@@ -525,20 +526,27 @@ export function App() {
                         setSelectedVehicleId(null);
                         setSelectedDriverId(null);
                       }}
-                      className={`relative w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                        active ? 'text-[#16342c]' : 'text-[#f5efe4]/75 hover:text-white'
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[4px] text-xs transition cursor-pointer ${
+                        active
+                          ? 'bg-[#eef1f3] text-[#111416] font-semibold'
+                          : 'text-[#a3adb7] hover:text-white hover:bg-white/6 font-medium'
                       }`}
                     >
-                      {active && (
-                        <motion.div
-                          layoutId="company-pill"
-                          transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                          className={`absolute inset-0 rounded-xl ${
-                            val === 'OTAPEYA' ? 'bg-[#e8def8]' : 'bg-[#f5efe4]'
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-[1px] shrink-0 ${
+                            active ? 'bg-[#111416]' : dotClass
                           }`}
                         />
-                      )}
-                      <span className="relative z-10">{label}</span>
+                        <span className="truncate">{label}</span>
+                      </span>
+                      <span
+                        className={`font-mono-tech text-[11px] ${
+                          active ? 'text-[#111416]/75' : 'text-[#6c7680]'
+                        }`}
+                      >
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
@@ -546,73 +554,41 @@ export function App() {
             </div>
           )}
 
-          {/* Animated Sidebar Nav with Sliding Brioche Cream Pill */}
-          <nav className="space-y-1">
+          {/* Primary Navigation */}
+          <nav className="p-2.5 space-y-0.5 flex-1 overflow-y-auto">
             {!sidebarCollapsed && (
-              <p className="text-[10px] font-bold text-[#f5efe4]/50 uppercase tracking-wider px-3 pb-1">
-                Menú Principal
+              <p className="font-mono-tech text-[9px] font-semibold text-[#6b7680] uppercase tracking-[0.14em] px-2 pt-1 pb-2">
+                Módulos
               </p>
             )}
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => handleNavClick(item.key)}
-                  title={sidebarCollapsed ? item.label : undefined}
-                  className={`relative w-full flex items-center ${
-                    sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3.5'
-                  } py-2.5 rounded-full text-sm font-semibold transition-colors ${
-                    active
-                      ? 'text-[#16342c] font-extrabold'
-                      : 'text-[#f5efe4]/80 hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  {active && (
-                    <motion.div
-                      layoutId="sidebar-active-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#f5efe4] shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center gap-3 min-w-0">
-                    <span className="relative">
-                      <Icon className="w-4 h-4 shrink-0" />
-                      {sidebarCollapsed && item.badge && item.badge > 0 ? (
-                        <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#cf432e]" />
-                      ) : null}
-                    </span>
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                  </span>
-
-                  {!sidebarCollapsed && item.badge && item.badge > 0 ? (
-                    <span
-                      className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                        active
-                          ? 'bg-[#cf432e] text-white'
-                          : 'bg-[#cf432e]/90 text-white'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
+            {navItems.map((item) => (
+              <SidebarNavItem
+                key={item.key}
+                label={item.label}
+                icon={item.icon}
+                active={tab === item.key}
+                collapsed={sidebarCollapsed}
+                badge={item.badge}
+                onClick={() => handleNavClick(item.key)}
+              />
+            ))}
           </nav>
         </div>
 
-        {/* Bottom Status & Sign Out */}
-        <div className="pt-3 border-t border-white/15 space-y-2">
+        {/* Bottom Operator Ledger & Sign Out */}
+        <div className="border-t border-[var(--pf-rail-border)] p-2.5 space-y-1">
           {!sidebarCollapsed && (
-            <div className="px-3 py-2 rounded-2xl bg-black/20 border border-white/10 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold text-[#f5efe4] truncate">Supabase Online</p>
-                <p className="text-[10px] text-[#f5efe4]/60 truncate">{session.user.email}</p>
+            <div className="px-2.5 py-2 rounded-[4px] bg-[#161a1e] border border-[var(--pf-rail-border)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#2ea68a]">
+                  <span className="w-1.5 h-1.5 rounded-[1px] bg-[#2ea68a]" />
+                  En línea
+                </span>
+                <span className="font-mono-tech text-[9px] text-[#6b7680]">SUPABASE</span>
               </div>
+              <p className="font-mono-tech text-[10px] text-[#9aa4ae] truncate mt-1">
+                {session.user.email}
+              </p>
             </div>
           )}
           <button
@@ -620,93 +596,99 @@ export function App() {
             onClick={() => supabase.auth.signOut()}
             title="Cerrar sesión"
             className={`w-full flex items-center ${
-              sidebarCollapsed ? 'justify-center' : 'gap-2 px-3'
-            } py-2 rounded-full text-xs font-semibold text-[#f5efe4]/70 hover:bg-white/10 hover:text-white transition`}
+              sidebarCollapsed ? 'justify-center' : 'gap-2 px-2.5'
+            } py-2 rounded-[4px] text-xs font-medium text-[#8a949e] hover:bg-white/6 hover:text-white transition cursor-pointer`}
           >
-            <LogOut className="w-4 h-4 shrink-0" />
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
             {!sidebarCollapsed && <span>Cerrar sesión</span>}
           </button>
         </div>
-      </motion.aside>
+      </aside>
 
-      {/* Main Content */}
+      {/* Main Content Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Top Bar */}
-        <header className="sticky top-0 z-30 bg-[#16342c] md:bg-[#fffdf9]/90 dark:md:bg-[#131c1a]/90 md:backdrop-blur-md text-[#f5efe4] md:text-[#162d26] border-b border-white/10 md:border-[#e4dac7] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 transition-colors">
+        {/* Sticky Utility Header (52px, flush hairline-bounded) */}
+        <header className="sticky top-0 z-30 h-[52px] bg-[#111416] md:bg-[var(--pf-surface)] text-[#eef1f3] md:text-[var(--pf-ink)] border-b border-[#252b30] md:border-[var(--pf-border)] px-3 sm:px-6 flex items-center justify-between gap-3">
           {/* Mobile Brand */}
           <div className="flex items-center gap-2 md:hidden shrink-0">
-            <div className="relative w-8 h-8 rounded-full bg-[#f5efe4]/15 border border-[#f5efe4]/25 flex items-center justify-center">
-              <Truck className="w-4 h-4 text-[#f5efe4]" />
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#cf432e]" />
+            <div className="w-7 h-7 rounded-[4px] bg-[#eef1f3] text-[#111416] flex items-center justify-center font-mono-tech font-bold text-[11px]">
+              PF
             </div>
-            <h1 className="font-extrabold text-sm tracking-tight text-[#fffdf9]">ProtoFlota</h1>
+            <h1 className="font-bold text-sm tracking-tight text-white">ProtoFlota</h1>
           </div>
 
-          {/* Desktop Search Pill (Ctrl+K) */}
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-[#f5efe4] hover:bg-[#efe7d8] border border-[#e4dac7] text-[#5a6c65] text-xs font-semibold w-72 transition"
-          >
-            <Search className="w-3.5 h-3.5 text-[#5a6c65]" />
-            <span className="flex-1 text-left">Buscar patente, chofer, OT...</span>
-            <kbd className="px-1.5 py-0.5 rounded-md bg-[#fffdf9] border border-[#e4dac7] text-[10px] font-bold text-[#16342c]">
-              Ctrl K
-            </kbd>
-          </button>
+          {/* Desktop Context Breadcrumb + Command Trigger */}
+          <div className="hidden md:flex items-center gap-4 min-w-0">
+            <div className="flex items-center gap-2 text-xs min-w-0">
+              <span className="font-semibold text-[var(--pf-ink)] truncate">{activeNavLabel}</span>
+              <span className="text-[var(--pf-border-strong)]">/</span>
+              <span className="font-mono-tech text-[11px] text-[var(--pf-ink-muted)] truncate">
+                {companyScopeLabel}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-[4px] bg-[var(--pf-inset-subtle)] hover:bg-[var(--pf-inset)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] text-xs w-64 lg:w-72 transition cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="flex-1 text-left truncate">Buscar patente, chofer, OT...</span>
+              <kbd className="font-mono-tech px-1.5 py-0.5 rounded-[3px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[10px] font-medium text-[var(--pf-ink-secondary)]">
+                Ctrl K
+              </kbd>
+            </button>
+          </div>
 
           {/* Right Quick Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Mobile Quick Search Button */}
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
               title="Buscar patente, chofer u OT"
-              className="md:hidden p-2 rounded-full bg-white/10 text-[#f5efe4] hover:bg-white/20"
+              className="md:hidden p-1.5 rounded-[4px] bg-white/8 text-[#eef1f3] hover:bg-white/15"
             >
               <Search className="w-4 h-4" />
             </button>
 
-            <motion.button
-              whileTap={{ scale: 0.96 }}
+            <button
               type="button"
               onClick={() => setBulkEntityType(tab === 'fleet' ? 'TRACTOR' : 'DRIVER')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-[#efe7d8] hover:bg-[#e4dac7] border border-[#d6c9b2] text-[#16342c] text-xs font-extrabold transition"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[4px] bg-white/10 md:bg-[var(--pf-surface)] hover:bg-white/15 md:hover:bg-[var(--pf-inset-subtle)] border border-white/15 md:border-[var(--pf-border-strong)] text-white md:text-[var(--pf-ink)] text-xs font-semibold transition cursor-pointer"
               title="Carga Masiva Mensual (F.931 / Seguros)"
             >
-              <Layers className="w-3.5 h-3.5 text-[#1d4439]" />
+              <Layers className="w-3.5 h-3.5 text-[#2ea68a] md:text-[var(--pf-accent)]" />
               <span className="hidden sm:inline">Carga Masiva</span>
               <span className="sm:hidden">Masiva</span>
-            </motion.button>
+            </button>
 
-            <motion.button
-              whileTap={{ scale: 0.96 }}
+            <button
               type="button"
               onClick={() => setPdfModalSelection({})}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-[#1d4439] hover:bg-[#16342c] text-[#fffdf9] border border-white/15 md:border-transparent text-xs font-extrabold transition"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[4px] bg-[#2ea68a] md:bg-[var(--pf-ink)] hover:opacity-90 text-[#111416] md:text-[var(--pf-surface)] text-xs font-semibold transition cursor-pointer"
             >
               <FileStack className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Carpeta PDF</span>
               <span className="sm:hidden">PDF</span>
-            </motion.button>
+            </button>
 
-            {/* Light / Dark Mode Switch */}
-            <motion.button
-              whileTap={{ scale: 0.92 }}
+            <span className="hidden md:block w-px h-5 bg-[var(--pf-border)] mx-0.5" />
+
+            <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
-              title={darkMode ? 'Cambiar a Brioche & Balsam (Claro)' : 'Cambiar a Modo Oscuro'}
-              className="p-2 rounded-full bg-white/10 md:bg-[#f5efe4] text-amber-300 md:text-[#16342c] hover:bg-white/20 md:hover:bg-[#efe7d8] border border-transparent md:border-[#e4dac7] transition"
+              title={darkMode ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
+              className="w-8 h-8 rounded-[4px] inline-flex items-center justify-center bg-white/8 md:bg-transparent text-amber-300 md:text-[var(--pf-ink-secondary)] hover:bg-white/15 md:hover:bg-[var(--pf-inset-subtle)] md:border md:border-transparent md:hover:border-[var(--pf-border)] transition cursor-pointer"
             >
               {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-            </motion.button>
+            </button>
 
             <button
               type="button"
               onClick={loadAllData}
               disabled={loadingData}
               title="Actualizar datos"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 md:bg-[#f5efe4] text-[#f5efe4] md:text-[#16342c] hover:bg-white/20 md:hover:bg-[#efe7d8] border border-transparent md:border-[#e4dac7] text-xs font-semibold transition"
+              className="hidden sm:inline-flex w-8 h-8 rounded-[4px] items-center justify-center bg-white/8 md:bg-transparent text-[#eef1f3] md:text-[var(--pf-ink-secondary)] hover:bg-white/15 md:hover:bg-[var(--pf-inset-subtle)] md:border md:border-transparent md:hover:border-[var(--pf-border)] transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
             </button>
@@ -715,8 +697,8 @@ export function App() {
               type="button"
               onClick={() => handleNavClick('settings')}
               title="GPS y Reglas"
-              className={`md:hidden p-2 rounded-full ${
-                tab === 'settings' ? 'bg-[#f5efe4] text-[#16342c]' : 'bg-white/10 text-[#f5efe4]'
+              className={`md:hidden w-8 h-8 rounded-[4px] inline-flex items-center justify-center ${
+                tab === 'settings' ? 'bg-[#eef1f3] text-[#111416]' : 'bg-white/8 text-[#eef1f3]'
               }`}
             >
               <Radio className="w-4 h-4" />
@@ -724,8 +706,8 @@ export function App() {
           </div>
         </header>
 
-        {/* Mobile Animated Company Filter Strip */}
-        <div className="md:hidden bg-[#16342c] px-3 py-2 flex gap-1.5 border-b border-white/10">
+        {/* Mobile Company Scope Strip */}
+        <div className="md:hidden bg-[#161a1e] px-3 py-1.5 grid grid-cols-3 gap-1 border-b border-[#252b30]">
           {(
             [
               ['ALL', `Todas (${companyCounts.ALL})`],
@@ -743,34 +725,27 @@ export function App() {
                   setSelectedVehicleId(null);
                   setSelectedDriverId(null);
                 }}
-                className={`relative flex-1 py-1.5 px-2 rounded-full text-[11px] font-extrabold transition ${
-                  active ? 'text-[#16342c]' : 'text-[#f5efe4]/80'
+                className={`py-1.5 px-2 rounded-[3px] text-[11px] font-semibold transition ${
+                  active
+                    ? 'bg-[#eef1f3] text-[#111416]'
+                    : 'text-[#9aa4ae] hover:text-white'
                 }`}
               >
-                {active && (
-                  <motion.div
-                    layoutId="mobile-company-pill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                    className={`absolute inset-0 rounded-full ${
-                      val === 'OTAPEYA' ? 'bg-[#e8def8]' : 'bg-[#f5efe4]'
-                    }`}
-                  />
-                )}
-                <span className="relative z-10">{label}</span>
+                {label}
               </button>
             );
           })}
         </div>
 
-        {/* Animated Page Container */}
-        <main className="flex-1 p-4 pb-24 md:pb-8 max-w-5xl w-full mx-auto">
+        {/* Workspace Container — Wide Editorial Proportions */}
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 max-w-[1360px] w-full mx-auto">
           <AnimatePresence mode="wait">
             <motion.div
               key={`${tab}-${companyFilter}`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.17, ease: 'easeOut' }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.12 }}
             >
               {tab === 'dashboard' && (
                 <DashboardTab
@@ -901,9 +876,9 @@ export function App() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation with Sliding Active Pill */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#fffdf9] dark:bg-[#131c1a] border-t border-[#e4dac7] safe-bottom shadow-lg">
-        <div className="grid grid-cols-5 px-1 py-1">
+      {/* Mobile Bottom Navigation — Architectural Tab Rail */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--pf-surface)] border-t border-[var(--pf-border)] safe-bottom">
+        <div className="grid grid-cols-5">
           {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;
@@ -912,26 +887,22 @@ export function App() {
                 key={item.key}
                 type="button"
                 onClick={() => handleNavClick(item.key)}
-                className={`relative py-2 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition ${
-                  active ? 'text-[#16342c] dark:text-emerald-300' : 'text-slate-500'
+                className={`relative py-2.5 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+                  active ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-ink-muted)]'
                 }`}
               >
                 {active && (
-                  <motion.div
-                    layoutId="mobile-bottom-pill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-x-1.5 inset-y-0.5 rounded-2xl bg-[#16342c]/12 dark:bg-emerald-500/15"
-                  />
+                  <span className="absolute top-0 inset-x-3 h-[2px] bg-[var(--pf-accent)]" />
                 )}
-                <span className="relative z-10">
-                  <Icon className="w-5 h-5" />
+                <span className="relative">
+                  <Icon className="w-[18px] h-[18px]" />
                   {item.badge && item.badge > 0 ? (
-                    <span className="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#cf432e] text-white text-[9px] font-extrabold flex items-center justify-center">
+                    <span className="font-mono-tech absolute -top-1 -right-2 min-w-[14px] h-[14px] px-1 rounded-[2px] bg-[var(--pf-danger)] text-white text-[9px] font-bold flex items-center justify-center">
                       {item.badge}
                     </span>
                   ) : null}
                 </span>
-                <span className="relative z-10">{item.mobileLabel}</span>
+                <span>{item.mobileLabel}</span>
               </button>
             );
           })}

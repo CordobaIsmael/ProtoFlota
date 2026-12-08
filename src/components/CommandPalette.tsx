@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { companyLabel } from '../lib/compliance';
 import type { Driver, Vehicle, WorkOrder } from '../types/fleet';
+import { MetaTag } from './ui';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -118,7 +119,7 @@ export function CommandPalette({
       {
         id: 'act-theme',
         group: 'Acciones',
-        title: darkMode ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro (estilo Dosely)',
+        title: darkMode ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro',
         subtitle: 'Alternar apariencia de toda la plataforma',
         icon: darkMode ? Sun : Moon,
         onRun: () => {
@@ -243,40 +244,41 @@ export function CommandPalette({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          transition={{ duration: 0.12 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-3"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-start justify-center pt-[10vh] px-3"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: -12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -10 }}
-            transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.12 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden"
+            style={{ boxShadow: 'var(--pf-shadow-modal)' }}
+            className="w-full max-w-xl bg-[var(--pf-surface)] rounded-[6px] border border-[var(--pf-border-strong)] overflow-hidden"
           >
-            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200">
-              <Search className="w-5 h-5 text-sky-500 shrink-0" />
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--pf-border)]">
+              <Search className="w-4 h-4 text-[var(--pf-accent)] shrink-0" />
               <input
                 ref={inputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar patente (ej. AF579SS), chofer, N° OT o acción..."
-                className="flex-1 bg-transparent border-none outline-none text-sm font-semibold text-slate-900 placeholder:text-slate-400"
+                className="flex-1 bg-transparent border-none shadow-none focus:shadow-none outline-none text-sm font-medium text-[var(--pf-ink)] placeholder:text-[var(--pf-ink-faint)]"
               />
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400"
+                className="p-1 rounded-[4px] hover:bg-[var(--pf-inset)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="max-h-[55vh] overflow-y-auto p-2 space-y-1">
+            <div className="max-h-[55vh] overflow-y-auto divide-y divide-[var(--pf-divider)]">
               {results.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">
+                <p className="py-10 text-center text-xs text-[var(--pf-ink-muted)]">
                   No se encontraron resultados para "{query}".
                 </p>
               ) : (
@@ -289,31 +291,34 @@ export function CommandPalette({
                       type="button"
                       onMouseEnter={() => setActiveIdx(idx)}
                       onClick={item.onRun}
-                      className={`w-full text-left px-3.5 py-2.5 rounded-2xl flex items-center gap-3 transition ${
+                      className={`relative w-full text-left px-4 py-2.5 flex items-center gap-3 transition cursor-pointer ${
                         active
-                          ? 'bg-sky-500/15 text-slate-900'
-                          : 'hover:bg-slate-50 text-slate-700'
+                          ? 'bg-[var(--pf-inset-subtle)] text-[var(--pf-ink)]'
+                          : 'bg-[var(--pf-surface)] hover:bg-[var(--pf-surface-hover)] text-[var(--pf-ink-secondary)]'
                       }`}
                     >
+                      {active && (
+                        <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-[var(--pf-accent)]" />
+                      )}
                       <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        className={`w-8 h-8 rounded-[4px] border flex items-center justify-center shrink-0 ${
                           active
-                            ? 'bg-sky-500 text-slate-950'
-                            : 'bg-slate-100 text-slate-600'
+                            ? 'bg-[var(--pf-ink)] text-[var(--pf-surface)] border-[var(--pf-ink)]'
+                            : 'bg-[var(--pf-inset-subtle)] text-[var(--pf-ink-muted)] border-[var(--pf-border)]'
                         }`}
                       >
                         <Icon className="w-4 h-4" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs sm:text-sm truncate">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-xs sm:text-[13px] text-[var(--pf-ink)] truncate">
                             {item.title}
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0">
-                            {item.group}
-                          </span>
+                          <MetaTag>{item.group}</MetaTag>
                         </div>
-                        <p className="text-[11px] text-slate-500 truncate">{item.subtitle}</p>
+                        <p className="text-[11px] text-[var(--pf-ink-muted)] truncate mt-0.5">
+                          {item.subtitle}
+                        </p>
                       </div>
                     </button>
                   );
@@ -321,9 +326,11 @@ export function CommandPalette({
               )}
             </div>
 
-            <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-              <span>↑↓ mover · ↵ abrir · esc cerrar</span>
-              <span className="font-bold text-sky-600">Búsqueda rápida ProtoFlota</span>
+            <div className="px-4 py-2 bg-[var(--pf-inset-subtle)] border-t border-[var(--pf-border)] flex items-center justify-between font-mono-tech text-[10px] text-[var(--pf-ink-muted)]">
+              <span>↑↓ navegar · ↵ ejecutar · esc cerrar</span>
+              <span className="uppercase tracking-wider text-[var(--pf-accent)] font-semibold">
+                Comando Rápido
+              </span>
             </div>
           </motion.div>
         </motion.div>

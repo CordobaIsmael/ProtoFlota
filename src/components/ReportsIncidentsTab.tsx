@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   BarChart3,
@@ -13,15 +12,12 @@ import {
   Image as ImageIcon,
   Loader2,
   Plus,
-  Search,
   Trash2,
   Truck,
-  Upload,
   Wrench,
-  X,
   Zap,
 } from 'lucide-react';
-import { companyBadgeStyle, companyLabel, formatDateAr } from '../lib/compliance';
+import { companyLabel, formatDateAr } from '../lib/compliance';
 import { downloadExcelCsv } from '../lib/csvExport';
 import { getSignedIncidentUrl, supabase, validateUploadFile } from '../lib/supabase';
 import type {
@@ -37,6 +33,32 @@ import type {
   Vehicle,
   WorkOrder,
 } from '../types/fleet';
+import {
+  AlertBanner,
+  Button,
+  ChoiceOption,
+  CompanyMarker,
+  EmptyState,
+  Field,
+  FileDropzone,
+  IconButton,
+  MetaTag,
+  MetricCell,
+  MetricStrip,
+  Modal,
+  ModalFooter,
+  PageHeader,
+  ProgressBar,
+  SearchInput,
+  SectionHeader,
+  SegmentedFilter,
+  SelectInput,
+  StatusBadge,
+  TabBar,
+  TextArea,
+  TextInput,
+  type StatusTone,
+} from './ui';
 
 interface ReportsIncidentsTabProps {
   incidents: FleetIncident[];
@@ -78,27 +100,16 @@ function buildLast12MonthBuckets(): { key: string; label: string }[] {
   return buckets;
 }
 
-function severityBadge(sev: IncidentSeverity): string {
-  switch (sev) {
-    case 'CRITICO':
-      return 'bg-rose-100 text-rose-800 border-rose-300';
-    case 'MEDIO':
-      return 'bg-amber-100 text-amber-800 border-amber-300';
-    case 'LEVE':
-      return 'bg-sky-100 text-sky-800 border-sky-200';
-  }
-}
-
-function incidentStatusBadge(st: IncidentStatus): string {
+function incidentStatusTone(st: IncidentStatus): StatusTone {
   switch (st) {
     case 'PENDIENTE':
-      return 'bg-amber-100 text-amber-900 border-amber-300';
+      return 'warn';
     case 'EN_TALLER':
-      return 'bg-sky-100 text-sky-900 border-sky-300';
+      return 'info';
     case 'RESUELTO':
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      return 'ok';
     case 'DESCARTADO':
-      return 'bg-slate-200 text-slate-600 border-slate-300';
+      return 'neutral';
   }
 }
 
@@ -617,104 +628,80 @@ export function ReportsIncidentsTab({
   const resolvedCount = incidents.filter((i) => i.status === 'RESUELTO').length;
 
   return (
-    <div className="space-y-4">
-      {/* Animated Sliding Sub-tabs (Dosely style) */}
-      <div className="flex rounded-full bg-white border border-slate-200 p-1">
-        {(
-          [
-            ['incidents', `Incidentes de Flota (${openIncidentsCount} abiertos)`, Zap],
-            ['analytics', 'Reportes y Gastos ($)', BarChart3],
-          ] as const
-        ).map(([val, lbl, Icon]) => {
-          const active = subTab === val;
-          return (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setSubTab(val)}
-              className={`relative flex-1 py-2.5 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
-                active ? 'text-white' : 'text-slate-600'
-              }`}
-            >
-              {active && (
-                <motion.div
-                  layoutId="reports-subtab-pill"
-                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                  className="absolute inset-0 rounded-full bg-[#0f3d3a]"
-                />
-              )}
-              <span className="relative z-10 flex items-center gap-1.5">
-                <Icon className="w-4 h-4" />
-                {lbl}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Auditoría Operativa · Costos e Incidentes"
+        title={
+          subTab === 'incidents'
+            ? 'Incidentes y Novedades'
+            : 'Reportes de Gastos y Rendimiento'
+        }
+        description={
+          subTab === 'incidents'
+            ? 'Registro de fallas, choques, neumáticos y multas con generación directa de OT.'
+            : 'Consolidado financiero de Órdenes de Trabajo, Facturas QR ARCA e Incidentes.'
+        }
+        actions={
+          subTab === 'incidents' ? (
+            <>
+              <Button variant="secondary" size="md" onClick={handleExportIncidentsCsv}>
+                <Download className="w-3.5 h-3.5 text-[var(--pf-accent)]" />
+                Exportar CSV
+              </Button>
+              <Button variant="danger" size="md" onClick={openNewIncident}>
+                <Plus className="w-3.5 h-3.5" />
+                Reportar Incidente
+              </Button>
+            </>
+          ) : (
+            <Button variant="primary" size="md" onClick={handleExportWorkOrdersCsv}>
+              <Download className="w-3.5 h-3.5" />
+              Exportar Excel / CSV
+            </Button>
+          )
+        }
+        bottomSlot={
+          <TabBar
+            value={subTab}
+            onChange={setSubTab}
+            items={[
+              {
+                value: 'incidents',
+                label: 'Incidentes de Flota',
+                count: `${openIncidentsCount} abiertos`,
+                icon: Zap,
+              },
+              {
+                value: 'analytics',
+                label: 'Reportes y Gastos ($)',
+                count: `${analytics.totalOts} OTs`,
+                icon: BarChart3,
+              },
+            ]}
+          />
+        }
+      />
 
       {subTab === 'incidents' ? (
-        <div className="space-y-4">
-          {/* Header + Actions */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900">
-                Incidentes y Novedades de Flota
-              </h2>
-              <p className="text-xs text-slate-500">
-                Registrá fallas, choques, gomas o multas con foto y generá la OT en 1 clic.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleExportIncidentsCsv}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold"
-              >
-                <Download className="w-4 h-4 text-sky-600" />
-                Exportar (CSV)
-              </button>
-              <button
-                type="button"
-                onClick={openNewIncident}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#cf432e] hover:bg-[#b63623] text-white text-xs font-extrabold shadow-xs transition"
-              >
-                <Plus className="w-4 h-4" />
-                Reportar Incidente
-              </button>
-            </div>
-          </div>
+        <div className="space-y-6">
+          <MetricStrip columns={3}>
+            <MetricCell label="Abiertos" value={openIncidentsCount} tone="warn" />
+            <MetricCell label="Críticos" value={criticalOpenCount} tone="danger" />
+            <MetricCell label="Resueltos" value={resolvedCount} tone="ok" />
+          </MetricStrip>
 
-          {/* KPIs */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-              <p className="text-[10px] font-bold text-amber-600 uppercase">Abiertos</p>
-              <p className="text-2xl font-extrabold text-amber-600 mt-0.5">{openIncidentsCount}</p>
-            </div>
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-              <p className="text-[10px] font-bold text-rose-600 uppercase">Críticos</p>
-              <p className="text-2xl font-extrabold text-rose-600 mt-0.5">{criticalOpenCount}</p>
-            </div>
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-              <p className="text-[10px] font-bold text-emerald-700 uppercase">Resueltos</p>
-              <p className="text-2xl font-extrabold text-emerald-700 mt-0.5">{resolvedCount}</p>
-            </div>
-          </div>
+          {/* 12-Month Architectural Bar Chart */}
+          <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] p-5 space-y-4">
+            <SectionHeader
+              eyebrow="Serie Temporal · 12 Meses"
+              title="Incidentes Registrados por Mes"
+              meta={`TOTAL: ${incidentsByMonth.rows.reduce((s, r) => s + r.count, 0)}`}
+            />
 
-          {/* 12-Month Bar Chart (Amber bars like classic fleet dashboards) */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-extrabold text-slate-700 uppercase tracking-wide">
-                Incidentes Últimos 12 Meses
-              </h3>
-              <span className="text-[11px] font-semibold text-slate-400">
-                Total período: {incidentsByMonth.rows.reduce((s, r) => s + r.count, 0)}
-              </span>
-            </div>
-
-            <div className="h-48 flex items-end gap-1.5 sm:gap-2.5 pt-10 border-b border-slate-200 pb-1">
-              {incidentsByMonth.rows.map((row, idx) => {
+            <div className="h-44 flex items-end gap-1.5 sm:gap-2.5 pt-8 border-b border-[var(--pf-border)] pb-0">
+              {incidentsByMonth.rows.map((row) => {
                 const heightPct =
-                  row.count === 0 ? 5 : Math.max(14, Math.round((row.count / incidentsByMonth.maxCount) * 100));
+                  row.count === 0 ? 3 : Math.max(12, Math.round((row.count / incidentsByMonth.maxCount) * 100));
                 const isHovered = hoveredIncMonth === row.key;
                 return (
                   <div
@@ -722,40 +709,32 @@ export function ReportsIncidentsTab({
                     onMouseEnter={() => setHoveredIncMonth(row.key)}
                     onMouseLeave={() => setHoveredIncMonth(null)}
                     onClick={() => setHoveredIncMonth((prev) => (prev === row.key ? null : row.key))}
-                    className="relative flex-1 h-full flex flex-col items-center justify-end gap-1 group min-w-0 cursor-pointer"
+                    className="relative flex-1 h-full flex flex-col items-center justify-end gap-1 min-w-0 cursor-pointer"
                   >
                     {isHovered && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 4, scale: 0.94 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        className="absolute -top-9 z-20 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0f3d3a] text-white text-[10px] font-extrabold shadow-lg pointer-events-none"
+                      <div
+                        style={{ boxShadow: 'var(--pf-shadow-tooltip)' }}
+                        className="absolute -top-8 z-20 whitespace-nowrap px-2 py-1 rounded-[3px] bg-[var(--pf-rail)] text-white font-mono-tech text-[10px] font-semibold pointer-events-none"
                       >
                         {row.label} · {row.count} inc.
-                      </motion.div>
+                      </div>
                     )}
                     <span
-                      className={`text-[10px] font-extrabold ${
-                        row.count > 0 ? 'text-slate-700' : 'text-transparent'
+                      className={`font-mono-tech text-[10px] font-semibold ${
+                        row.count > 0 ? 'text-[var(--pf-ink-secondary)]' : 'text-transparent'
                       }`}
                     >
                       {row.count}
                     </span>
-                    <div className="w-full h-full flex items-end rounded-t-lg bg-slate-100/70 overflow-hidden">
-                      <motion.div
-                        initial={{ height: 0 }}
-                        animate={{ height: `${heightPct}%` }}
-                        transition={{
-                          type: 'spring',
-                          stiffness: 260,
-                          damping: 26,
-                          delay: idx * 0.025,
-                        }}
-                        className={`w-full rounded-t-lg transition-colors ${
+                    <div className="w-full h-full flex items-end bg-[var(--pf-inset-subtle)]">
+                      <div
+                        style={{ height: `${heightPct}%` }}
+                        className={`w-full transition-all duration-200 ${
                           row.count > 0
                             ? isHovered
-                              ? 'bg-[#b63623]'
-                              : 'bg-[#cf432e]'
-                            : 'bg-[#e4dac7]/70'
+                              ? 'bg-[var(--pf-danger-hover)]'
+                              : 'bg-[var(--pf-danger)]'
+                            : 'bg-[var(--pf-border)]'
                         }`}
                       />
                     </div>
@@ -767,7 +746,7 @@ export function ReportsIncidentsTab({
               {incidentsByMonth.rows.map((row) => (
                 <div
                   key={row.key}
-                  className="flex-1 text-center text-[9px] sm:text-[10px] font-semibold text-slate-500 truncate"
+                  className="flex-1 text-center font-mono-tech text-[9px] sm:text-[10px] text-[var(--pf-ink-muted)] truncate"
                 >
                   {row.label}
                 </div>
@@ -775,114 +754,107 @@ export function ReportsIncidentsTab({
             </div>
           </div>
 
-          {/* Search & Filters */}
-          <div className="space-y-2">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por patente, chofer, N° incidente o descripción..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
-            </div>
+          {/* Search & Recessed Segmented Filters */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por patente, chofer, N° incidente o descripción..."
+              className="flex-1 max-w-md"
+            />
 
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
-              {(
-                [
-                  ['ALL', 'Todos'],
-                  ['PENDIENTE', 'Pendientes'],
-                  ['EN_TALLER', 'En Taller'],
-                  ['CRITICO', 'Críticos'],
-                  ['RESUELTO', 'Resueltos'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setStatusFilter(val)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${
-                    statusFilter === val
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white text-slate-600 border border-slate-200'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex items-center overflow-x-auto pb-1 lg:pb-0">
+              <SegmentedFilter
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'Todos' },
+                  { value: 'PENDIENTE', label: 'Pendientes' },
+                  { value: 'EN_TALLER', label: 'En Taller' },
+                  { value: 'CRITICO', label: 'Críticos' },
+                  { value: 'RESUELTO', label: 'Resueltos' },
+                ]}
+              />
             </div>
           </div>
 
-          {/* Incidents Reported List */}
+          {/* Incidents Register */}
           {filteredIncidents.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
-              <Camera className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm font-bold text-slate-700">No hay incidentes reportados todavía</p>
-              <p className="text-xs text-slate-500">
-                Tocá <strong>Reportar Incidente</strong> para registrar una falla, choque o novedad con foto.
-              </p>
-            </div>
+            <EmptyState
+              icon={<Camera className="w-7 h-7" />}
+              title="No hay incidentes reportados con ese filtro"
+              description={
+                <>
+                  Usá <strong>Reportar Incidente</strong> para registrar una falla, choque o novedad con foto.
+                </>
+              }
+            />
           ) : (
-            <div className="space-y-3">
+            <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] divide-y divide-[var(--pf-divider)]">
               {filteredIncidents.map((inc) => {
                 const linkedOt = inc.work_order_id ? otMap.get(inc.work_order_id) : null;
                 const thumbUrl = photoUrls[inc.id];
                 const isImage =
                   inc.photo_name && !inc.photo_name.toLowerCase().endsWith('.pdf');
+                const sevRail =
+                  inc.severity === 'CRITICO'
+                    ? 'border-l-[var(--pf-danger)]'
+                    : inc.severity === 'MEDIO'
+                      ? 'border-l-[var(--pf-warn)]'
+                      : 'border-l-[var(--pf-info)]';
+                const sevText =
+                  inc.severity === 'CRITICO'
+                    ? 'text-[var(--pf-danger)]'
+                    : inc.severity === 'MEDIO'
+                      ? 'text-[var(--pf-warn)]'
+                      : 'text-[var(--pf-ink-muted)]';
 
                 return (
                   <div
                     key={inc.id}
-                    className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3"
+                    className={`p-4 hover:bg-[var(--pf-surface-hover)] transition border-l-[3px] ${sevRail} space-y-3`}
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-extrabold text-sm text-slate-400">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span className="font-mono-tech font-semibold text-xs text-[var(--pf-ink-muted)]">
                             #{inc.incident_number}
                           </span>
                           <button
                             type="button"
                             disabled={!inc.vehicle_id}
                             onClick={() => inc.vehicle_id && onNavigateVehicle(inc.vehicle_id)}
-                            className="font-extrabold text-sm text-sky-700 hover:underline disabled:text-slate-900 disabled:no-underline"
+                            className="font-mono-tech font-bold text-sm text-[var(--pf-ink)] hover:text-[var(--pf-accent)] hover:underline disabled:no-underline cursor-pointer disabled:cursor-default"
                           >
                             {inc.vehicle_plate}
                           </button>
-                          {inc.semi_plate && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
-                              + Semi {inc.semi_plate}
-                            </span>
-                          )}
+                          {inc.semi_plate && <MetaTag>+ SEMI {inc.semi_plate}</MetaTag>}
+                          <CompanyMarker company={inc.company} />
                           <span
-                            className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${companyBadgeStyle(inc.company)}`}
+                            className={`font-mono-tech text-[10px] font-bold uppercase tracking-wider ${sevText}`}
                           >
-                            {companyLabel(inc.company)}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${severityBadge(inc.severity)}`}
-                          >
-                            {inc.severity}
+                            · {inc.severity}
                           </span>
                         </div>
 
-                        <p className="font-bold text-sm text-slate-900">{inc.title}</p>
+                        <p className="font-semibold text-sm text-[var(--pf-ink)]">{inc.title}</p>
                         {inc.description && (
-                          <p className="text-xs text-slate-600 whitespace-pre-line">
+                          <p className="text-xs text-[var(--pf-ink-secondary)] whitespace-pre-line">
                             {inc.description}
                           </p>
                         )}
 
-                        <div className="flex flex-wrap gap-2 text-[11px] text-slate-500 pt-0.5">
-                          <span>Reporte: {formatDateAr(inc.incident_date)}</span>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--pf-ink-muted)] pt-0.5">
+                          <span className="font-mono-tech">
+                            Reporte: {formatDateAr(inc.incident_date)}
+                          </span>
                           {inc.due_date && (
-                            <span className="font-semibold text-amber-700">
+                            <span className="font-mono-tech font-semibold text-[var(--pf-warn)]">
                               · Límite: {formatDateAr(inc.due_date)}
                             </span>
                           )}
                           {inc.odometer_km && (
-                            <span className="inline-flex items-center gap-0.5">
+                            <span className="font-mono-tech inline-flex items-center gap-0.5">
                               · <Gauge className="w-3 h-3" />{' '}
                               {inc.odometer_km.toLocaleString('es-AR')} km
                             </span>
@@ -892,10 +864,12 @@ export function ReportsIncidentsTab({
                         </div>
 
                         {linkedOt && (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-bold mt-1">
-                            <ClipboardList className="w-3.5 h-3.5 text-emerald-700" />
+                          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--pf-ok)] pt-0.5">
+                            <ClipboardList className="w-3.5 h-3.5" />
                             <span>
-                              Vinculado a OT N° {linkedOt.ot_number} ({linkedOt.provider_name})
+                              Vinculado a{' '}
+                              <span className="font-mono-tech">OT #{linkedOt.ot_number}</span> (
+                              {linkedOt.provider_name})
                               {linkedOt.final_amount
                                 ? ` · $${Number(linkedOt.final_amount).toLocaleString('es-AR')}`
                                 : ''}
@@ -904,13 +878,10 @@ export function ReportsIncidentsTab({
                         )}
                       </div>
 
-                      {/* Right side: Status + Photo thumbnail */}
                       <div className="flex flex-col items-end gap-2 shrink-0">
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${incidentStatusBadge(inc.status)}`}
-                        >
+                        <StatusBadge tone={incidentStatusTone(inc.status)}>
                           {inc.status.replace('_', ' ')}
-                        </span>
+                        </StatusBadge>
 
                         {inc.photo_path && (
                           <button
@@ -919,7 +890,7 @@ export function ReportsIncidentsTab({
                               const url = thumbUrl || (await getSignedIncidentUrl(inc.photo_path!));
                               if (url) window.open(url, '_blank', 'noopener,noreferrer');
                             }}
-                            className="w-20 h-16 rounded-xl border border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center hover:ring-2 hover:ring-sky-400 transition"
+                            className="w-20 h-14 rounded-[4px] border border-[var(--pf-border-strong)] overflow-hidden bg-[var(--pf-inset)] flex items-center justify-center hover:border-[var(--pf-ink)] transition cursor-pointer"
                             title="Ver imagen adjunta"
                           >
                             {thumbUrl && isImage ? (
@@ -929,46 +900,45 @@ export function ReportsIncidentsTab({
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <ImageIcon className="w-5 h-5 text-slate-400" />
+                              <ImageIcon className="w-4 h-4 text-[var(--pf-ink-muted)]" />
                             )}
                           </button>
                         )}
                       </div>
                     </div>
 
-                    {/* Action Bar */}
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--pf-divider)] flex-wrap">
                       <div>
                         {!linkedOt &&
                           (inc.status === 'PENDIENTE' || inc.status === 'EN_TALLER') && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="primary"
+                              size="sm"
                               onClick={() => handleTriggerOtFromIncident(inc)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
                             >
-                              <Wrench className="w-3.5 h-3.5 text-sky-400" />
+                              <Wrench className="w-3.5 h-3.5 text-[#2ea68a]" />
                               Generar OT para resolver
-                            </button>
+                            </Button>
                           )}
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => openEditIncident(inc)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           Editar / Estado
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <IconButton
+                          variant="danger-ghost"
+                          size="sm"
                           onClick={() => handleDeleteIncident(inc)}
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
                           title="Eliminar incidente"
                         >
                           <Trash2 className="w-4 h-4" />
-                        </button>
+                        </IconButton>
                       </div>
                     </div>
                   </div>
@@ -979,102 +949,63 @@ export function ReportsIncidentsTab({
         </div>
       ) : (
         /* === REPORTES Y GASTOS ($) === */
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900">
-                Reportes de Gastos y Rendimiento de Flota
-              </h2>
-              <p className="text-xs text-slate-500">
-                Calculado automáticamente desde tus Órdenes de Trabajo, Facturas QR e Incidentes.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleExportWorkOrdersCsv}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shrink-0"
-            >
-              <Download className="w-4 h-4" />
-              Exportar Excel / CSV (OTs y Facturas)
-            </button>
-          </div>
-
-          {/* 4 Financial KPIs */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-              <span className="text-[10px] font-bold text-slate-500 uppercase">
-                Total Facturado
-              </span>
-              <p className="text-2xl font-extrabold text-slate-900 mt-1 truncate">
-                ${analytics.totalSpent.toLocaleString('es-AR')}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">{analytics.totalOts} OTs válidas</p>
-            </div>
-
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-amber-700 uppercase">Gasoil</span>
-                <Fuel className="w-4 h-4 text-amber-500" />
-              </div>
-              <p className="text-2xl font-extrabold text-amber-600 mt-1 truncate">
-                ${analytics.fuelSpent.toLocaleString('es-AR')}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                {analytics.totalLiters.toLocaleString('es-AR')} lts autorizados
-              </p>
-            </div>
-
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-sky-700 uppercase">
-                  Taller y Repuestos
-                </span>
-                <Wrench className="w-4 h-4 text-sky-500" />
-              </div>
-              <p className="text-2xl font-extrabold text-sky-700 mt-1 truncate">
-                ${analytics.maintSpent.toLocaleString('es-AR')}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Gomería, taller, compras</p>
-            </div>
-
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-rose-600 uppercase">
-                  Sin Factura Aún
-                </span>
-                <AlertTriangle className="w-4 h-4 text-rose-500" />
-              </div>
-              <p className="text-2xl font-extrabold text-rose-600 mt-1">
-                {analytics.pendingInvoice}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">OTs emitidas pendientes</p>
-            </div>
-          </div>
+        <div className="space-y-8">
+          <MetricStrip columns={4}>
+            <MetricCell
+              label="Total Facturado"
+              value={`$${analytics.totalSpent.toLocaleString('es-AR')}`}
+              caption={`${analytics.totalOts} OTs válidas`}
+            />
+            <MetricCell
+              label="Gasoil"
+              value={`$${analytics.fuelSpent.toLocaleString('es-AR')}`}
+              caption={`${analytics.totalLiters.toLocaleString('es-AR')} lts autorizados`}
+              tone="warn"
+              icon={<Fuel className="w-3.5 h-3.5" />}
+            />
+            <MetricCell
+              label="Taller y Repuestos"
+              value={`$${analytics.maintSpent.toLocaleString('es-AR')}`}
+              caption="Gomería, taller, compras"
+              tone="accent"
+              icon={<Wrench className="w-3.5 h-3.5" />}
+            />
+            <MetricCell
+              label="Sin Factura Aún"
+              value={analytics.pendingInvoice}
+              caption="OTs emitidas pendientes"
+              tone="danger"
+              icon={<AlertTriangle className="w-3.5 h-3.5" />}
+            />
+          </MetricStrip>
 
           {/* 12-Month Stacked Spend Chart */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <h3 className="text-xs font-extrabold text-slate-700 uppercase tracking-wide">
-                Gastos Facturados — Últimos 12 Meses ($)
-              </h3>
-              <div className="flex items-center gap-3 text-[11px] font-bold">
-                <span className="inline-flex items-center gap-1 text-amber-700">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-[#d98a2b]" />
+          <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)] p-5 space-y-4">
+            <div className="flex items-end justify-between flex-wrap gap-3 border-b border-[var(--pf-divider)] pb-3">
+              <div>
+                <p className="pf-eyebrow">Evolución Mensual · ARS</p>
+                <h3 className="text-[15px] font-bold text-[var(--pf-ink)] mt-0.5">
+                  Gastos Facturados — Últimos 12 Meses
+                </h3>
+              </div>
+              <div className="flex items-center gap-4 font-mono-tech text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1.5 text-[var(--pf-warn)]">
+                  <span className="w-2.5 h-2.5 rounded-[1px] bg-[var(--pf-warn)]" />
                   Gasoil
                 </span>
-                <span className="inline-flex items-center gap-1 text-[#1d4439]">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-[#1d4439]" />
+                <span className="inline-flex items-center gap-1.5 text-[var(--pf-accent)]">
+                  <span className="w-2.5 h-2.5 rounded-[1px] bg-[var(--pf-accent)]" />
                   Taller / Compras
                 </span>
               </div>
             </div>
 
-            <div className="h-48 flex items-end gap-1.5 sm:gap-2.5 pt-10 border-b border-slate-200 pb-1">
-              {analytics.monthlyRows.map((row, idx) => {
+            <div className="h-48 flex items-end gap-1.5 sm:gap-2.5 pt-9 border-b border-[var(--pf-border)] pb-0">
+              {analytics.monthlyRows.map((row) => {
                 const totalPct =
                   row.total === 0
-                    ? 5
-                    : Math.max(14, Math.round((row.total / analytics.maxMonthSpent) * 100));
+                    ? 3
+                    : Math.max(12, Math.round((row.total / analytics.maxMonthSpent) * 100));
                 const fuelShare = row.total > 0 ? Math.round((row.fuel / row.total) * 100) : 0;
                 const maintShare = 100 - fuelShare;
                 const isHovered = hoveredSpendMonth === row.key;
@@ -1087,44 +1018,42 @@ export function ReportsIncidentsTab({
                     className="relative flex-1 h-full flex flex-col items-center justify-end gap-1 min-w-0 cursor-pointer"
                   >
                     {isHovered && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 4, scale: 0.94 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        className="absolute -top-9 z-20 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0f3d3a] text-white text-[10px] font-extrabold shadow-lg pointer-events-none"
+                      <div
+                        style={{ boxShadow: 'var(--pf-shadow-tooltip)' }}
+                        className="absolute -top-8 z-20 whitespace-nowrap px-2 py-1 rounded-[3px] bg-[var(--pf-rail)] text-white font-mono-tech text-[10px] font-semibold pointer-events-none"
                       >
                         {row.label} · ${row.total.toLocaleString('es-AR')}
-                      </motion.div>
+                      </div>
                     )}
                     <span
-                      className={`text-[9px] font-extrabold truncate max-w-full ${
-                        row.total > 0 ? 'text-slate-700' : 'text-transparent'
+                      className={`font-mono-tech text-[9px] font-semibold truncate max-w-full ${
+                        row.total > 0 ? 'text-[var(--pf-ink-secondary)]' : 'text-transparent'
                       }`}
                     >
                       {row.total > 0 ? formatMoneyShort(row.total) : '0'}
                     </span>
-                    <div className="w-full h-full flex items-end rounded-t-lg bg-slate-100/70 overflow-hidden">
-                      <motion.div
-                        initial={{ height: 0 }}
-                        animate={{ height: `${totalPct}%` }}
-                        transition={{
-                          type: 'spring',
-                          stiffness: 260,
-                          damping: 26,
-                          delay: idx * 0.025,
-                        }}
-                        className="w-full rounded-t-lg overflow-hidden flex flex-col justify-end bg-slate-200/70"
+                    <div className="w-full h-full flex items-end bg-[var(--pf-inset-subtle)]">
+                      <div
+                        style={{ height: `${totalPct}%` }}
+                        className="w-full overflow-hidden flex flex-col justify-end bg-[var(--pf-border)] transition-all duration-200"
                       >
                         {row.total > 0 && (
                           <>
                             {maintShare > 0 && (
-                              <div className="w-full bg-[#1d4439]" style={{ height: `${maintShare}%` }} />
+                              <div
+                                className="w-full bg-[var(--pf-accent)]"
+                                style={{ height: `${maintShare}%` }}
+                              />
                             )}
                             {fuelShare > 0 && (
-                              <div className="w-full bg-[#d98a2b]" style={{ height: `${fuelShare}%` }} />
+                              <div
+                                className="w-full bg-[var(--pf-warn)]"
+                                style={{ height: `${fuelShare}%` }}
+                              />
                             )}
                           </>
                         )}
-                      </motion.div>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1134,7 +1063,7 @@ export function ReportsIncidentsTab({
               {analytics.monthlyRows.map((row) => (
                 <div
                   key={row.key}
-                  className="flex-1 text-center text-[9px] sm:text-[10px] font-semibold text-slate-500 truncate"
+                  className="flex-1 text-center font-mono-tech text-[9px] sm:text-[10px] text-[var(--pf-ink-muted)] truncate"
                 >
                   {row.label}
                 </div>
@@ -1142,410 +1071,318 @@ export function ReportsIncidentsTab({
             </div>
           </div>
 
-          {/* Side-by-side Rankings: Top Plates & Top Providers */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Top Plates */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <h3 className="text-xs font-extrabold text-slate-700 uppercase flex items-center gap-1.5">
-                <Truck className="w-4 h-4 text-sky-600" />
-                Ranking de Patentes (Gasto, OTs e Incidentes)
-              </h3>
+          {/* Open-Canvas 2-Column Editorial Rankings (No outer boxes!) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <section className="space-y-3">
+              <SectionHeader
+                eyebrow="Unidades"
+                title="Ranking de Patentes"
+                icon={<Truck className="w-3 h-3 text-[var(--pf-accent)]" />}
+                meta="Gasto · OTs · Incidentes"
+              />
               {analytics.topPlates.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center">
+                <p className="text-xs text-[var(--pf-ink-muted)] py-6 text-center">
                   Cuando cargues OTs o Incidentes vas a ver acá qué unidades demandan más gasto.
                 </p>
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
                   {analytics.topPlates.map((row) => {
-                    const maxVal = Math.max(1, analytics.topPlates[0].spent || analytics.topPlates[0].otCount);
+                    const maxVal = Math.max(
+                      1,
+                      analytics.topPlates[0].spent || analytics.topPlates[0].otCount
+                    );
                     const pct =
                       analytics.topPlates[0].spent > 0
-                        ? Math.max(6, Math.round((row.spent / maxVal) * 100))
-                        : Math.max(10, Math.round((row.otCount / maxVal) * 100));
+                        ? Math.max(4, Math.round((row.spent / maxVal) * 100))
+                        : Math.max(8, Math.round((row.otCount / maxVal) * 100));
                     return (
-                      <div key={row.plate} className="space-y-1">
+                      <div key={row.plate} className="py-3 space-y-1.5">
                         <div className="flex items-center justify-between text-xs gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-extrabold text-slate-900">{row.plate}</span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${companyBadgeStyle(row.company)}`}
-                            >
-                              {companyLabel(row.company)}
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="font-mono-tech font-bold text-[var(--pf-ink)]">
+                              {row.plate}
                             </span>
-                            <span className="text-[11px] text-slate-500">
+                            <CompanyMarker company={row.company} />
+                            <span className="font-mono-tech text-[10px] text-[var(--pf-ink-muted)]">
                               {row.otCount} OT · {row.incidentCount} inc.
                             </span>
                           </div>
-                          <span className="font-extrabold text-slate-900 shrink-0">
+                          <span className="font-mono-tech font-semibold text-[var(--pf-ink)] shrink-0">
                             ${row.spent.toLocaleString('es-AR')}
                           </span>
                         </div>
-                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                          <div className="h-full rounded-full bg-sky-500" style={{ width: `${pct}%` }} />
-                        </div>
+                        <ProgressBar percent={pct} tone="ink" size="xs" />
                       </div>
                     );
                   })}
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* Top Providers */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <h3 className="text-xs font-extrabold text-slate-700 uppercase flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                Gasto y OTs por Proveedor
-              </h3>
+            <section className="space-y-3">
+              <SectionHeader
+                eyebrow="Talleres y Estaciones"
+                title="Gasto por Proveedor"
+                icon={<CheckCircle2 className="w-3 h-3 text-[var(--pf-ok)]" />}
+                meta="Acumulado facturado"
+              />
               {analytics.topProviders.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center">
+                <p className="text-xs text-[var(--pf-ink-muted)] py-6 text-center">
                   Sin datos de proveedores todavía.
                 </p>
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
                   {analytics.topProviders.map((row) => {
-                    const maxVal = Math.max(1, analytics.topProviders[0].spent || analytics.topProviders[0].otCount);
+                    const maxVal = Math.max(
+                      1,
+                      analytics.topProviders[0].spent || analytics.topProviders[0].otCount
+                    );
                     const pct =
                       analytics.topProviders[0].spent > 0
-                        ? Math.max(6, Math.round((row.spent / maxVal) * 100))
-                        : Math.max(10, Math.round((row.otCount / maxVal) * 100));
+                        ? Math.max(4, Math.round((row.spent / maxVal) * 100))
+                        : Math.max(8, Math.round((row.otCount / maxVal) * 100));
                     return (
-                      <div key={row.name} className="space-y-1">
+                      <div key={row.name} className="py-3 space-y-1.5">
                         <div className="flex items-center justify-between text-xs gap-2">
                           <div className="min-w-0 truncate">
-                            <span className="font-bold text-slate-900">{row.name}</span>{' '}
-                            <span className="text-[11px] text-slate-500">({row.otCount} OT)</span>
+                            <span className="font-semibold text-[var(--pf-ink)]">{row.name}</span>{' '}
+                            <span className="font-mono-tech text-[10px] text-[var(--pf-ink-muted)]">
+                              ({row.otCount} OT)
+                            </span>
                           </div>
-                          <span className="font-extrabold text-emerald-800 shrink-0">
+                          <span className="font-mono-tech font-semibold text-[var(--pf-ok)] shrink-0">
                             ${row.spent.toLocaleString('es-AR')}
                           </span>
                         </div>
-                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-500"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
+                        <ProgressBar percent={pct} tone="accent" size="xs" />
                       </div>
                     );
                   })}
                 </div>
               )}
-            </div>
+            </section>
           </div>
         </div>
       )}
 
       {/* === MODAL: REPORTAR / EDITAR INCIDENTE === */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="bg-slate-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="font-extrabold text-base">
-                  {editingInc ? `Editar Incidente #${editingInc.incident_number}` : 'Reportar Nuevo Incidente'}
-                </h3>
-                <p className="text-xs text-slate-300">
-                  Queda guardado con foto en la nube y listo para generar su Orden de Trabajo.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-300"
-              >
-                <X className="w-5 h-5" />
-              </button>
+        <Modal
+          eyebrow="Registro de Novedad"
+          eyebrowTone="danger"
+          title={
+            editingInc
+              ? `Editar Incidente #${editingInc.incident_number}`
+              : 'Reportar Nuevo Incidente'
+          }
+          size="md"
+          onClose={() => setShowModal(false)}
+        >
+          <form onSubmit={handleSaveIncident} className="flex-1 overflow-y-auto p-5 space-y-4">
+            {formError && <AlertBanner tone="danger">{formError}</AlertBanner>}
+
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['INTERPROVINCIAL', 'Interprovincial'],
+                  ['OTAPEYA', 'Otapeya'],
+                ] as const
+              ).map(([val, lbl]) => (
+                <ChoiceOption key={val} active={company === val} onClick={() => setCompany(val)}>
+                  {lbl}
+                </ChoiceOption>
+              ))}
             </div>
 
-            <form onSubmit={handleSaveIncident} className="flex-1 overflow-y-auto p-5 space-y-4">
-              {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
-                  {formError}
-                </div>
-              )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Unidad / Patente *">
+                <SelectInput value={vehicleId} onChange={(e) => handlePickVehicle(e.target.value)}>
+                  <option value="">— Elegir unidad —</option>
+                  {activeVehicles.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.plate} · {v.asset_type} ({companyLabel(v.company)})
+                    </option>
+                  ))}
+                </SelectInput>
+                {!vehicleId && (
+                  <TextInput
+                    type="text"
+                    mono
+                    value={customPlate}
+                    onChange={(e) => setCustomPlate(e.target.value.toUpperCase())}
+                    placeholder="O escribir patente manual..."
+                    className="mt-1.5 uppercase"
+                  />
+                )}
+              </Field>
 
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ['INTERPROVINCIAL', 'Interprovincial'],
-                    ['OTAPEYA', 'Otapeya'],
-                  ] as const
-                ).map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setCompany(val)}
-                    className={`py-2 rounded-xl text-xs font-extrabold border transition ${
-                      company === val
-                        ? val === 'OTAPEYA'
-                          ? 'bg-violet-600 text-white border-violet-600'
-                          : 'bg-sky-600 text-white border-sky-600'
-                        : 'bg-white text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
+              <Field label="Semirremolque (opcional)">
+                <SelectInput value={semiId} onChange={(e) => setSemiId(e.target.value)}>
+                  <option value="">— Sin semi —</option>
+                  {activeSemis.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.plate} ({companyLabel(v.company)})
+                    </option>
+                  ))}
+                </SelectInput>
+              </Field>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Unidad / Patente *
-                  </label>
-                  <select
-                    value={vehicleId}
-                    onChange={(e) => handlePickVehicle(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-                  >
-                    <option value="">— Elegir unidad —</option>
-                    {activeVehicles.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.plate} · {v.asset_type} ({companyLabel(v.company)})
-                      </option>
-                    ))}
-                  </select>
-                  {!vehicleId && (
-                    <input
-                      type="text"
-                      value={customPlate}
-                      onChange={(e) => setCustomPlate(e.target.value.toUpperCase())}
-                      placeholder="O escribir patente manual..."
-                      className="w-full mt-1.5 px-3 py-2 rounded-xl border border-slate-300 text-xs uppercase"
-                    />
-                  )}
-                </div>
+            <Field label="Título del Incidente *">
+              <TextInput
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ej. Choque tapabarros copiloto / Rotura cubierta trasera"
+              />
+            </Field>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Semirremolque (opcional)
-                  </label>
-                  <select
-                    value={semiId}
-                    onChange={(e) => setSemiId(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-                  >
-                    <option value="">— Sin semi —</option>
-                    {activeSemis.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.plate} ({companyLabel(v.company)})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Tipo de Novedad">
+                <SelectInput
+                  value={incidentType}
+                  onChange={(e) => setIncidentType(e.target.value as IncidentType)}
+                >
+                  {INCIDENT_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </SelectInput>
+              </Field>
+              <Field label="Gravedad">
+                <SelectInput
+                  value={severity}
+                  onChange={(e) => setSeverity(e.target.value as IncidentSeverity)}
+                >
+                  <option value="CRITICO">CRÍTICO (Camión parado)</option>
+                  <option value="MEDIO">MEDIO (Programar taller)</option>
+                  <option value="LEVE">LEVE (Estético / Seguimiento)</option>
+                </SelectInput>
+              </Field>
+            </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Título del Incidente *
-                </label>
-                <input
-                  type="text"
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Fecha Reporte *">
+                <TextInput
+                  type="date"
                   required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ej. Choque tapabarros copiloto / Rotura cubierta trasera"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                  mono
+                  value={incidentDate}
+                  onChange={(e) => setIncidentDate(e.target.value)}
                 />
-              </div>
+              </Field>
+              <Field label="Fecha Límite / Vencimiento">
+                <TextInput
+                  type="date"
+                  mono
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                />
+              </Field>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Tipo de Novedad
-                  </label>
-                  <select
-                    value={incidentType}
-                    onChange={(e) => setIncidentType(e.target.value as IncidentType)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-                  >
-                    {INCIDENT_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Gravedad
-                  </label>
-                  <select
-                    value={severity}
-                    onChange={(e) => setSeverity(e.target.value as IncidentSeverity)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"
-                  >
-                    <option value="CRITICO">CRÍTICO (Camión parado)</option>
-                    <option value="MEDIO">MEDIO (Programar taller)</option>
-                    <option value="LEVE">LEVE (Estético / Seguimiento)</option>
-                  </select>
-                </div>
-              </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Chofer">
+                <SelectInput value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+                  <option value="">— Sin chofer —</option>
+                  {activeDrivers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.full_name}
+                    </option>
+                  ))}
+                </SelectInput>
+              </Field>
+              <Field label="Odómetro (km)">
+                <TextInput
+                  type="number"
+                  mono
+                  value={odometerKm}
+                  onChange={(e) => setOdometerKm(e.target.value)}
+                  placeholder="Ej. 342500"
+                />
+              </Field>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Fecha Reporte *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={incidentDate}
-                    onChange={(e) => setIncidentDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Fecha Límite / Vencimiento
-                  </label>
-                  <input
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
+            <Field label="Detalle / Observaciones">
+              <TextArea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Descripción del daño o falla reportada..."
+              />
+            </Field>
 
+            <Field label="Foto del Incidente / Acta (desde celular o PC)">
+              <FileDropzone
+                accept="image/*,application/pdf"
+                title={
+                  photoFile
+                    ? `Foto lista: ${photoFile.name}`
+                    : editingInc?.photo_name
+                      ? `Reemplazar (${editingInc.photo_name})`
+                      : 'Tocá para subir foto del daño o PDF'
+                }
+                onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                  const picked = e.target.files?.[0] ?? null;
+                  if (!picked) {
+                    setPhotoFile(null);
+                    return;
+                  }
+                  const validationError = validateUploadFile(picked, 10);
+                  if (validationError) {
+                    setFormError(validationError);
+                    e.target.value = '';
+                    return;
+                  }
+                  setFormError(null);
+                  setPhotoFile(picked);
+                }}
+              />
+            </Field>
+
+            {editingInc && (
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Chofer
-                  </label>
-                  <select
-                    value={driverId}
-                    onChange={(e) => setDriverId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                <Field label="Estado">
+                  <SelectInput
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as IncidentStatus)}
                   >
-                    <option value="">— Sin chofer —</option>
-                    {activeDrivers.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.full_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Odómetro (km)
-                  </label>
-                  <input
+                    <option value="PENDIENTE">Pendiente</option>
+                    <option value="EN_TALLER">En Taller</option>
+                    <option value="RESUELTO">Resuelto</option>
+                    <option value="DESCARTADO">Descartado</option>
+                  </SelectInput>
+                </Field>
+                <Field label="Costo Estimado ($)">
+                  <TextInput
                     type="number"
-                    value={odometerKm}
-                    onChange={(e) => setOdometerKm(e.target.value)}
-                    placeholder="Ej. 342500"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    mono
+                    value={estimatedCost}
+                    onChange={(e) => setEstimatedCost(e.target.value)}
                   />
-                </div>
+                </Field>
               </div>
+            )}
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Detalle / Observaciones
-                </label>
-                <textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Descripción del daño o falla reportada..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1.5">
-                  Foto del Incidente / Acta (desde celular o PC)
-                </label>
-                <label className="flex flex-col items-center justify-center gap-1 p-3.5 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:border-sky-400">
-                  <Upload className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-semibold text-slate-700 text-center">
-                    {photoFile
-                      ? `Foto lista: ${photoFile.name}`
-                      : editingInc?.photo_name
-                        ? `Reemplazar (${editingInc.photo_name})`
-                        : 'Tocá para subir foto del daño o PDF'}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*,application/pdf"
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                      const picked = e.target.files?.[0] ?? null;
-                      if (!picked) {
-                        setPhotoFile(null);
-                        return;
-                      }
-                      const validationError = validateUploadFile(picked, 10);
-                      if (validationError) {
-                        setFormError(validationError);
-                        e.target.value = '';
-                        return;
-                      }
-                      setFormError(null);
-                      setPhotoFile(picked);
-                    }}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-
-              {editingInc && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                      Estado
-                    </label>
-                    <select
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value as IncidentStatus)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"
-                    >
-                      <option value="PENDIENTE">Pendiente</option>
-                      <option value="EN_TALLER">En Taller</option>
-                      <option value="RESUELTO">Resuelto</option>
-                      <option value="DESCARTADO">Descartado</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                      Costo Estimado ($)
-                    </label>
-                    <input
-                      type="number"
-                      value={estimatedCost}
-                      onChange={(e) => setEstimatedCost(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  {saving ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Guardando...
-                    </>
-                  ) : (
-                    'Guardar Incidente'
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <ModalFooter>
+              <Button variant="tertiary" onClick={() => setShowModal(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={saving}>
+                {saving ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Guardando...
+                  </>
+                ) : (
+                  'Guardar Incidente'
+                )}
+              </Button>
+            </ModalFooter>
+          </form>
+        </Modal>
       )}
     </div>
   );
