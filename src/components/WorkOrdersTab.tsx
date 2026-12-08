@@ -11,6 +11,7 @@ import {
   Fuel,
   Loader2,
   Plus,
+  QrCode,
   Receipt,
   Search,
   Share2,
@@ -19,6 +20,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { extractAfipQrFromFile, type AfipQrData } from '../lib/afipQr';
 import { companyBadgeStyle, companyLabel, formatDateAr } from '../lib/compliance';
 import { getSignedWorkOrderUrl, supabase } from '../lib/supabase';
 import { DEFAULT_OT_CONDITIONS, generateWorkOrderPdf } from '../lib/workOrderPdf';
@@ -126,6 +128,9 @@ export function WorkOrdersTab({
   const [editFinalAmount, setEditFinalAmount] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
+  const [scanningQr, setScanningQr] = useState(false);
+  const [qrResult, setQrResult] = useState<AfipQrData | null>(null);
+  const [qrNotice, setQrNotice] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Provider Catalog modal state
@@ -462,6 +467,38 @@ export function WorkOrdersTab({
     setEditFinalAmount(ot.final_amount ? String(ot.final_amount) : '');
     setEditNotes(ot.notes ?? '');
     setInvoiceFile(null);
+    setScanningQr(false);
+    setQrResult(null);
+    setQrNotice(null);
+  }
+
+  async function handleInvoiceFileSelected(e: ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0] ?? null;
+    setInvoiceFile(picked);
+    setQrResult(null);
+    setQrNotice(null);
+    if (!picked) return;
+
+    setScanningQr(true);
+    try {
+      const parsed = await extractAfipQrFromFile(picked);
+      if (parsed) {
+        setQrResult(parsed);
+        setEditInvoiceNum(parsed.formattedNumber);
+        setEditFinalAmount(String(parsed.importeArs));
+        setEditStatus('FACTURADA');
+      } else {
+        setQrNotice(
+          'No se detectó un QR AFIP/ARCA legible en este archivo. Podés cargar el número de comprobante y el monto manualmente.'
+        );
+      }
+    } catch {
+      setQrNotice(
+        'No se pudo escanear el QR de este archivo. Podés cargar el comprobante y el monto manualmente.'
+      );
+    } finally {
+      setScanningQr(false);
+    }
   }
 
   async function handleSaveEditOt(e: FormEvent) {
@@ -1346,7 +1383,117 @@ export function WorkOrdersTab({
                 <X className="w-5 h-5 text-slate-500" />
               </button>
             </div>
-            <form onSubmit={handleSaveEditOt} className="p-5 space-y-4">
+            <form onSubmit={handleSaveEditOt} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+              {/* Upload Invoice first -> auto-reads AFIP/ARCA QR */}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5 flex items-center gap-1.5">
+                  <QrCode className="w-4 h-4 text-sky-600" />
+                  Subir Factura (lee el QR AFIP/ARCA automático)
+                </label>
+                <label className="flex flex-col items-center justify-center gap-1.5 p-4 border-2 border-dashed border-sky-300 bg-sky-50/40 rounded-xl cursor-pointer hover:border-sky-500 transition">
+                  {scanningQr ? (
+                    <Loader2 className="w-5 h-5 text-sky-600 animate-spin" />
+                  ) : (
+                    <Upload className="w-5 h-5 text-sky-600" />
+                  )}
+                  <span className="text-xs font-bold text-slate-800 text-center">
+                    {scanningQr
+                      ? 'Leyendo código QR AFIP/ARCA de la factura...'
+                      : invoiceFile
+                        ? `Factura cargada: ${invoiceFile.name}`
+                        : editingOt.invoice_file_name
+                          ? `Reemplazar factura (${editingOt.invoice_file_name})`
+                          : 'Tocá para subir PDF o sacar foto a la factura'}
+                  </span>
+                  <span className="text-[11px] text-slate-500 text-center">
+                    Completa automáticamente N° de comprobante, monto final y estado FACTURADA
+                  </span>
+                  <input
+                    type="file"
+                    accept="application/pdf,image/*"
+                    onChange={handleInvoiceFileSelected}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {/* QR Success Box + CUIT Cross-Check */}
+              {qrResult && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 space-y-1.5 text-xs">
+                  <div className="flex items-center gap-1.5 font-extrabold text-emerald-950">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      QR AFIP/ARCA leído: {qrResult.tipoCmpLabel} ({qrResult.formattedNumber})
+                    </span>
+                  </div>
+                  <p className="text-emerald-900">
+                    Total:{' '}
+                    <strong>
+                      ${qrResult.importeArs.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                    </strong>
+                    {qrResult.moneda !== 'PES'
+                      ? ` (${qrResult.moneda} ${qrResult.importe} · cotiz. ${qrResult.cotizacion})`
+                      : ''}
+                    {qrResult.fecha ? ` · Fecha: ${formatDateAr(qrResult.fecha)}` : ''}
+                  </p>
+                  <p className="text-[11px] text-emerald-800">
+                    {qrResult.cuitEmisor ? `CUIT Emisor: ${qrResult.cuitEmisor}` : ''}
+                    {qrResult.nroDocRec ? ` · Receptor: ${qrResult.nroDocRec}` : ''}
+                    {qrResult.codAut ? ` · CAE: ${qrResult.codAut}` : ''}
+                  </p>
+
+                  {editingOt.company === 'INTERPROVINCIAL' &&
+                    qrResult.nroDocRec === '33-71733189-9' && (
+                      <p className="mt-1 p-2 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 font-bold text-[11px]">
+                        Atención: esta factura está emitida a CUIT 33-71733189-9 (Otapeya Logística SA), pero la OT es de Interprovincial.
+                      </p>
+                    )}
+
+                  {editingOt.company === 'OTAPEYA' &&
+                    qrResult.nroDocRec &&
+                    qrResult.nroDocRec !== '33-71733189-9' && (
+                      <p className="mt-1 p-2 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 font-bold text-[11px]">
+                        Atención: la OT es de Otapeya (CUIT 33-71733189-9), pero esta factura figura emitida al CUIT {qrResult.nroDocRec}.
+                      </p>
+                    )}
+                </div>
+              )}
+
+              {qrNotice && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <span>{qrNotice}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                    N° Comprobante / Factura
+                  </label>
+                  <input
+                    type="text"
+                    value={editInvoiceNum}
+                    onChange={(e) => setEditInvoiceNum(e.target.value)}
+                    placeholder="A-0001-00004821"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                    Precio Final ($)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editFinalAmount}
+                    onChange={(e) => setEditFinalAmount(e.target.value)}
+                    placeholder="185450.50"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
                   Estado de la OT
@@ -1367,58 +1514,6 @@ export function WorkOrdersTab({
                     </button>
                   ))}
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    N° Factura / Remito
-                  </label>
-                  <input
-                    type="text"
-                    value={editInvoiceNum}
-                    onChange={(e) => setEditInvoiceNum(e.target.value)}
-                    placeholder="A-0001-0004821"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    Monto Final ($)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editFinalAmount}
-                    onChange={(e) => setEditFinalAmount(e.target.value)}
-                    placeholder="185000"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                  Adjuntar Factura / Informe del Proveedor (PDF o Foto)
-                </label>
-                <label className="flex flex-col items-center justify-center gap-1 p-3.5 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:border-sky-400">
-                  <Upload className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-semibold text-slate-700 text-center">
-                    {invoiceFile
-                      ? `Listo: ${invoiceFile.name}`
-                      : editingOt.invoice_file_name
-                        ? `Reemplazar (${editingOt.invoice_file_name})`
-                        : 'Subir foto o PDF de la factura'}
-                  </span>
-                  <input
-                    type="file"
-                    accept="application/pdf,image/*"
-                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                      setInvoiceFile(e.target.files?.[0] ?? null)
-                    }
-                    className="hidden"
-                  />
-                </label>
               </div>
 
               <div>
@@ -1443,7 +1538,7 @@ export function WorkOrdersTab({
                 </button>
                 <button
                   type="submit"
-                  disabled={savingEdit}
+                  disabled={savingEdit || scanningQr}
                   className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-60"
                 >
                   {savingEdit ? 'Guardando...' : 'Guardar Cambios'}
