@@ -17,6 +17,7 @@ import {
 import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
   buildDriverWhatsAppMessage,
+  cleanWhatsAppPhone,
   evaluateActiveSet,
   evaluateDriver,
   evaluateVehicle,
@@ -487,8 +488,11 @@ export function DashboardTab({
         ) : (
           <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
             {urgentAlerts.slice(0, 15).map((alert) => {
+              const hasDriverPhone = Boolean(
+                alert.driverObj && cleanWhatsAppPhone(alert.driverObj.phone_whatsapp).length >= 10
+              );
               const waHref =
-                alert.driverObj
+                alert.driverObj && hasDriverPhone
                   ? getWhatsAppUrl(
                       alert.driverObj.phone_whatsapp,
                       buildDriverWhatsAppMessage(
@@ -532,11 +536,20 @@ export function DashboardTab({
                       href={waHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title="Avisar faltantes por WhatsApp"
+                      title="Avisar faltantes directo por WhatsApp"
                       className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 shrink-0"
                     >
                       <MessageCircle className="w-4 h-4" />
                     </a>
+                  ) : alert.entityKind === 'DRIVER' ? (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateDriver(alert.entityId)}
+                      title="Cargar WhatsApp y avisar faltantes"
+                      className="p-2.5 rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 shrink-0"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                    </button>
                   ) : (
                     <button
                       type="button"

@@ -12,6 +12,7 @@ import {
   History,
   Layers,
   MessageCircle,
+  Phone,
   Plus,
   Search,
   ShieldAlert,
@@ -23,6 +24,7 @@ import {
 import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
   buildDriverWhatsAppMessage,
+  cleanWhatsAppPhone,
   companyBadgeStyle,
   companyLabel,
   evaluateDriver,
@@ -86,6 +88,8 @@ export function DriversTab({
     item: EvaluatedItem;
   } | null>(null);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const [quickPhone, setQuickPhone] = useState('');
+  const [savingQuickPhone, setSavingQuickPhone] = useState(false);
 
   // Form state
   const [company, setCompany] = useState<CompanyName>(defaultCompany);
@@ -107,7 +111,7 @@ export function DriversTab({
     setFullName('');
     setDni('');
     setCuilCuit('');
-    setPhoneWhatsapp('549');
+    setPhoneWhatsapp('');
     setEmploymentType('TERCERO');
     setOperationScope('LARGA_DISTANCIA');
     setLicenseCategory('E1 Interjurisdiccional');
@@ -136,6 +140,11 @@ export function DriversTab({
   async function handleSaveDriver(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
+    const normalizedPhone = cleanWhatsAppPhone(phoneWhatsapp);
+    if (!normalizedPhone || normalizedPhone.length < 10) {
+      setFormError('Ingresá un número de WhatsApp válido (con código de área, ej. 291 516-1388).');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -143,7 +152,7 @@ export function DriversTab({
         full_name: fullName.trim(),
         dni: dni.trim().replace(/\./g, ''),
         cuil_cuit: cuilCuit.trim() || null,
-        phone_whatsapp: phoneWhatsapp.trim() || null,
+        phone_whatsapp: normalizedPhone,
         employment_type: employmentType,
         operation_scope: operationScope,
         license_category: licenseCategory.trim() || null,
@@ -176,8 +185,24 @@ export function DriversTab({
     }
   }
 
-  async function handleSendWhatsApp(driver: Driver, text: string, pendingCount: number) {
-    const url = getWhatsAppUrl(driver.phone_whatsapp, text);
+  async function handleSendWhatsApp(
+    driver: Driver,
+    text: string,
+    pendingCount: number,
+    overridePhone?: string
+  ) {
+    const phoneToUse = cleanWhatsAppPhone(overridePhone ?? driver.phone_whatsapp);
+    if (!phoneToUse || phoneToUse.length < 10) {
+      // Open driver detail or edit modal so user can enter WhatsApp number first
+      if (selectedDriverId !== driver.id) {
+        onSelectDriver(driver.id);
+      } else {
+        openEditDriver(driver);
+      }
+      return;
+    }
+
+    const url = getWhatsAppUrl(phoneToUse, text);
     window.open(url, '_blank', 'noopener,noreferrer');
 
     await supabase.from('whatsapp_logs').insert({
@@ -187,6 +212,34 @@ export function DriversTab({
       sent_by: userId,
     });
     await onReload();
+  }
+
+  async function handleSaveQuickPhoneAndSend(
+    driver: Driver,
+    text: string,
+    pendingCount: number,
+    openChatAfter: boolean
+  ) {
+    const normalized = cleanWhatsAppPhone(quickPhone);
+    if (!normalized || normalized.length < 10) {
+      alert('Ingresá un número de WhatsApp válido con código de área (ej. 291 516-1388).');
+      return;
+    }
+    setSavingQuickPhone(true);
+    try {
+      const { error } = await supabase
+        .from('drivers')
+        .update({ phone_whatsapp: normalized })
+        .eq('id', driver.id);
+      if (error) throw error;
+      setQuickPhone('');
+      await onReload();
+      if (openChatAfter) {
+        await handleSendWhatsApp({ ...driver, phone_whatsapp: normalized }, text, pendingCount, normalized);
+      }
+    } finally {
+      setSavingQuickPhone(false);
+    }
   }
 
   async function handlePromoteActive(driver: Driver) {
@@ -305,17 +358,20 @@ export function DriversTab({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                WhatsApp (con código de país, ej. 54911...)
+                Número de WhatsApp *
               </label>
               <input
                 type="tel"
+                required
                 value={phoneWhatsapp}
                 onChange={(e) => setPhoneWhatsapp(e.target.value)}
-                placeholder="5491155551234"
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+                placeholder="Ej. 291 516-1388 o 5492915161388"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
               />
-              <p className="text-[11px] text-slate-400 mt-1">
-                Se usa para enviarle en 1 clic la lista exacta de papeles faltantes.
+              <p className="text-[11px] text-slate-500 mt-1">
+                {cleanWhatsAppPhone(phoneWhatsapp).length >= 10
+                  ? `Se abrirá directo en WhatsApp: +${cleanWhatsAppPhone(phoneWhatsapp)}`
+                  : 'Escribilo con código de área (ej. 291 516-1388). El 549 de Argentina se agrega automáticamente.'}
               </p>
             </div>
 
@@ -592,28 +648,62 @@ export function DriversTab({
             {wa.text}
           </pre>
 
-          <div className="flex flex-col sm:flex-row gap-2">
-            <button
-              type="button"
-              onClick={() => handleSendWhatsApp(selectedDriver, wa.text, wa.pendingCount)}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 transition"
-            >
-              <MessageCircle className="w-4 h-4" />
-              Enviar por WhatsApp y Registrar Aviso
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(wa.text);
-                setCopiedMsg(true);
-                setTimeout(() => setCopiedMsg(false), 2000);
-              }}
-              className="py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-100 font-semibold text-xs flex items-center justify-center gap-1.5"
-            >
-              {copiedMsg ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              {copiedMsg ? 'Copiado' : 'Copiar texto'}
-            </button>
-          </div>
+          {!cleanWhatsAppPhone(selectedDriver.phone_whatsapp) ? (
+            <div className="p-3 rounded-xl bg-amber-500/20 border border-amber-400/50 space-y-2">
+              <p className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5" />
+                Este chofer todavía no tiene número de WhatsApp cargado
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="tel"
+                  value={quickPhone}
+                  onChange={(e) => setQuickPhone(e.target.value)}
+                  placeholder="Ej. 291 516-1388"
+                  className="flex-1 px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold placeholder:text-slate-400"
+                />
+                <button
+                  type="button"
+                  disabled={savingQuickPhone}
+                  onClick={() =>
+                    handleSaveQuickPhoneAndSend(selectedDriver, wa.text, wa.pendingCount, true)
+                  }
+                  className="py-2 px-4 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  {savingQuickPhone ? 'Guardando...' : 'Guardar y Enviar WhatsApp'}
+                </button>
+              </div>
+              {cleanWhatsAppPhone(quickPhone).length >= 10 && (
+                <p className="text-[11px] text-emerald-200">
+                  Destino directo: +{cleanWhatsAppPhone(quickPhone)}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => handleSendWhatsApp(selectedDriver, wa.text, wa.pendingCount)}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 transition"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Enviar directo a +{cleanWhatsAppPhone(selectedDriver.phone_whatsapp)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(wa.text);
+                  setCopiedMsg(true);
+                  setTimeout(() => setCopiedMsg(false), 2000);
+                }}
+                className="py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-100 font-semibold text-xs flex items-center justify-center gap-1.5"
+              >
+                {copiedMsg ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {copiedMsg ? 'Copiado' : 'Copiar texto'}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Checklist */}
@@ -913,14 +1003,25 @@ export function DriversTab({
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                   {wa.pendingCount > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => handleSendWhatsApp(driver, wa.text, wa.pendingCount)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      Reclamar {wa.pendingCount} por WhatsApp
-                    </button>
+                    cleanWhatsAppPhone(driver.phone_whatsapp) ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSendWhatsApp(driver, wa.text, wa.pendingCount)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        Reclamar {wa.pendingCount} por WhatsApp
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onSelectDriver(driver.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        Cargar WhatsApp ({wa.pendingCount} pend.)
+                      </button>
+                    )
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                       <CheckCircle2 className="w-3.5 h-3.5" />

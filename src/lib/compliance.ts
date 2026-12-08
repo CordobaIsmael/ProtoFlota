@@ -301,7 +301,45 @@ export function evaluateActiveSet(
 
 export function cleanWhatsAppPhone(phone: string | null): string {
   if (!phone) return '';
-  return phone.replace(/[^\d]/g, '');
+  let digits = phone.replace(/[^\d]/g, '');
+  if (!digits) return '';
+
+  // Remove leading international 00 if present
+  if (digits.startsWith('00')) digits = digits.slice(2);
+
+  // Already has Argentina country code 54
+  if (digits.startsWith('54')) {
+    let rest = digits.slice(2);
+    if (rest.startsWith('9')) {
+      rest = rest.slice(1);
+    }
+    // Strip leading 0 on area code if user typed 540291...
+    if (rest.startsWith('0')) rest = rest.slice(1);
+    // Remove local "15" after area code (2, 3 or 4 digit area code) if 12 digits total
+    if (rest.length === 12) {
+      if (rest.startsWith('1115')) rest = '11' + rest.slice(4);
+      else if (rest.slice(3, 5) === '15') rest = rest.slice(0, 3) + rest.slice(5);
+      else if (rest.slice(4, 6) === '15') rest = rest.slice(0, 4) + rest.slice(6);
+    }
+    return `549${rest}`;
+  }
+
+  // Local Argentine format: strip leading 0 (e.g. 0291...)
+  if (digits.startsWith('0')) digits = digits.slice(1);
+
+  // Strip "15" after area code (e.g. 291155161388 -> 2915161388, 111555551234 -> 1155551234)
+  if (digits.length === 12) {
+    if (digits.startsWith('1115')) digits = '11' + digits.slice(4);
+    else if (digits.slice(3, 5) === '15') digits = digits.slice(0, 3) + digits.slice(5);
+    else if (digits.slice(4, 6) === '15') digits = digits.slice(0, 4) + digits.slice(6);
+  }
+
+  // Standard 10-digit Argentine mobile (area code + subscriber, e.g. 2915161388 or 1155551234)
+  if (digits.length === 10) {
+    return `549${digits}`;
+  }
+
+  return digits;
 }
 
 export function buildDriverWhatsAppMessage(
