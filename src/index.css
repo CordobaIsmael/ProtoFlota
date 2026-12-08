@@ -13,12 +13,97 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Dosely-inspired refined Light Mode canvas */
-body {
-  background-color: #edf2f1;
+/* =========================================================
+   LIGHT MODE — 60% Brioche Cream · 30% Balsam Green · 10% Roma Tomato
+   ========================================================= */
+:root {
+  --brioche-canvas: #f5efe4;
+  --brioche-card: #fffdf9;
+  --brioche-soft: #efe7d8;
+  --brioche-border: #e4dac7;
+  --balsam-deep: #16342c;
+  --balsam-primary: #1d4439;
+  --balsam-ink: #162d26;
+  --balsam-muted: #5a6c65;
+  --roma-tomato: #cf432e;
+  --roma-dark: #b63623;
+  --roma-soft: #fcece9;
+  --roma-border: #f1beb6;
 }
 
-/* Dosely-inspired Obsidian Dark Mode across all screens & modals */
+html:not(.dark) body {
+  background-color: var(--brioche-canvas);
+  color: var(--balsam-ink);
+}
+
+html:not(.dark) .bg-slate-100 {
+  background-color: var(--brioche-canvas);
+}
+
+html:not(.dark) .bg-white {
+  background-color: var(--brioche-card);
+}
+
+html:not(.dark) .bg-slate-50,
+html:not(.dark) .bg-slate-50\/80 {
+  background-color: var(--brioche-soft);
+}
+
+html:not(.dark) .border-slate-200,
+html:not(.dark) .border-slate-200\/80,
+html:not(.dark) .border-slate-100,
+html:not(.dark) .divide-slate-100 > :not(:last-child) {
+  border-color: var(--brioche-border);
+}
+
+html:not(.dark) .border-slate-300 {
+  border-color: #d6c9b2;
+}
+
+html:not(.dark) .text-slate-900,
+html:not(.dark) .text-slate-800 {
+  color: var(--balsam-ink);
+}
+
+html:not(.dark) .text-slate-600,
+html:not(.dark) .text-slate-500 {
+  color: var(--balsam-muted);
+}
+
+/* 30% Balsam Green primary dark surfaces & primary CTA buttons */
+html:not(.dark) .bg-slate-900 {
+  background-color: var(--balsam-primary);
+}
+html:not(.dark) .hover\:bg-slate-800:hover {
+  background-color: var(--balsam-deep);
+}
+html:not(.dark) .bg-slate-950 {
+  background-color: var(--balsam-deep);
+}
+
+/* 10% Roma Tomato for critical alerts, expired badges & urgent states */
+html:not(.dark) .text-rose-600,
+html:not(.dark) .text-rose-700,
+html:not(.dark) .text-rose-800 {
+  color: var(--roma-dark);
+}
+html:not(.dark) .bg-rose-50,
+html:not(.dark) .bg-rose-50\/80,
+html:not(.dark) .bg-rose-100 {
+  background-color: var(--roma-soft);
+}
+html:not(.dark) .border-rose-200,
+html:not(.dark) .border-rose-300 {
+  border-color: var(--roma-border);
+}
+html:not(.dark) .bg-rose-500,
+html:not(.dark) .bg-rose-600 {
+  background-color: var(--roma-tomato);
+}
+
+/* =========================================================
+   DARK MODE — Dosely-inspired Obsidian Balsam Dark
+   ========================================================= */
 html.dark body {
   background-color: #0b1110;
   color: #e8f1ee;
@@ -90,7 +175,7 @@ html.dark textarea::placeholder {
   color: #6a827b !important;
 }
 
-/* Keep semantic tinted cards readable in dark mode */
+/* Semantic tinted cards in dark mode */
 html.dark .bg-emerald-50,
 html.dark .bg-emerald-50\/80 {
   background-color: rgba(16, 185, 129, 0.14) !important;
@@ -105,7 +190,7 @@ html.dark .bg-amber-50\/40 {
 
 html.dark .bg-rose-50,
 html.dark .bg-rose-50\/80 {
-  background-color: rgba(244, 63, 94, 0.15) !important;
+  background-color: rgba(207, 67, 46, 0.2) !important;
   color: #fecdd3 !important;
 }
 
@@ -140,7 +225,7 @@ html.dark .text-amber-800 {
 
 html.dark .text-rose-800,
 html.dark .text-rose-700 {
-  color: #fda4af !important;
+  color: #fca5a5 !important;
 }
 
 html.dark .text-sky-900,
@@ -160,7 +245,7 @@ html.dark .border-amber-300 {
 }
 
 html.dark .border-rose-200 {
-  border-color: rgba(244, 63, 94, 0.35) !important;
+  border-color: rgba(207, 67, 46, 0.4) !important;
 }
 
 html.dark .border-sky-200,

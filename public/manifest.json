@@ -1,11 +1,11 @@
 {
   "name": "ProtoFlota — Control de Flota",
   "short_name": "ProtoFlota",
-  "description": "Control de flota, vencimientos, SENASA, altas de choferes e integración GPS.",
+  "description": "Control de flota, vencimientos, SENASA, OTs e incidentes — Interprovincial & Otapeya.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#16342c",
+  "theme_color": "#16342c",
   "lang": "es-AR",
   "icons": [
     {

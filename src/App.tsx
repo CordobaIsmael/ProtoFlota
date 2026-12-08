@@ -265,19 +265,20 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#edf2f1] dark:bg-[#0b1110] flex flex-col md:flex-row transition-colors duration-200">
-      {/* Desktop Collapsible Sidebar (Dosely-inspired Obsidian Rail) */}
+    <div className="min-h-screen bg-[#f5efe4] dark:bg-[#0b1110] flex flex-col md:flex-row transition-colors duration-200">
+      {/* Desktop Collapsible Sidebar — 30% Balsam Green + Brioche Cream active pills + Roma Tomato alerts */}
       <motion.aside
         animate={{ width: sidebarCollapsed ? 78 : 256 }}
         transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-        className="hidden md:flex bg-[#0d1514] text-white flex-col justify-between p-3 sticky top-0 h-screen shrink-0 border-r border-white/10 overflow-hidden"
+        className="hidden md:flex bg-[#16342c] dark:bg-[#0d1514] text-[#f5efe4] flex-col justify-between p-3 sticky top-0 h-screen shrink-0 border-r border-white/10 overflow-hidden"
       >
         <div className="space-y-5">
           {/* Brand + Collapse Toggle */}
           <div className="flex items-center justify-between gap-2 px-1 pt-1">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-emerald-400/15 border border-emerald-400/30 flex items-center justify-center shrink-0">
-                <Truck className="w-5 h-5 text-emerald-300" />
+              <div className="relative w-10 h-10 rounded-full bg-[#f5efe4]/15 border border-[#f5efe4]/25 flex items-center justify-center shrink-0">
+                <Truck className="w-5 h-5 text-[#f5efe4]" />
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#cf432e] ring-2 ring-[#16342c]" />
               </div>
               {!sidebarCollapsed && (
                 <motion.div
@@ -285,8 +286,12 @@ export function App() {
                   animate={{ opacity: 1 }}
                   className="min-w-0"
                 >
-                  <h1 className="font-extrabold text-base tracking-tight truncate">ProtoFlota</h1>
-                  <p className="text-[11px] text-emerald-200/60 truncate">Interprovincial · Otapeya</p>
+                  <h1 className="font-extrabold text-base tracking-tight truncate text-[#fffdf9]">
+                    ProtoFlota
+                  </h1>
+                  <p className="text-[11px] text-[#f5efe4]/65 truncate">
+                    Interprovincial · Otapeya
+                  </p>
                 </motion.div>
               )}
             </div>
@@ -294,7 +299,7 @@ export function App() {
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
               title={sidebarCollapsed ? 'Expandir menú [' : 'Colapsar menú ['}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition shrink-0"
+              className="p-1.5 rounded-xl text-[#f5efe4]/70 hover:text-white hover:bg-white/10 transition shrink-0"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="w-4 h-4" />
@@ -307,10 +312,10 @@ export function App() {
           {/* Animated Company Switcher */}
           {!sidebarCollapsed && (
             <div className="px-1 space-y-1.5">
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-2">
+              <p className="text-[10px] font-bold text-[#f5efe4]/50 uppercase tracking-wider px-2">
                 Empresa
               </p>
-              <div className="grid grid-cols-1 gap-1 bg-white/5 p-1 rounded-2xl">
+              <div className="grid grid-cols-1 gap-1 bg-black/20 p-1 rounded-2xl">
                 {(
                   [
                     ['ALL', `Todas (${companyCounts.ALL})`],
@@ -329,7 +334,7 @@ export function App() {
                         setSelectedDriverId(null);
                       }}
                       className={`relative w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                        active ? 'text-slate-950' : 'text-slate-400 hover:text-white'
+                        active ? 'text-[#16342c]' : 'text-[#f5efe4]/75 hover:text-white'
                       }`}
                     >
                       {active && (
@@ -337,7 +342,7 @@ export function App() {
                           layoutId="company-pill"
                           transition={{ type: 'spring', stiffness: 450, damping: 34 }}
                           className={`absolute inset-0 rounded-xl ${
-                            val === 'OTAPEYA' ? 'bg-violet-300' : 'bg-emerald-300'
+                            val === 'OTAPEYA' ? 'bg-[#e8def8]' : 'bg-[#f5efe4]'
                           }`}
                         />
                       )}
@@ -349,10 +354,10 @@ export function App() {
             </div>
           )}
 
-          {/* Animated Sidebar Nav with Sliding Pill */}
+          {/* Animated Sidebar Nav with Sliding Brioche Cream Pill */}
           <nav className="space-y-1">
             {!sidebarCollapsed && (
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-3 pb-1">
+              <p className="text-[10px] font-bold text-[#f5efe4]/50 uppercase tracking-wider px-3 pb-1">
                 Menú Principal
               </p>
             )}
@@ -368,21 +373,23 @@ export function App() {
                   className={`relative w-full flex items-center ${
                     sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3.5'
                   } py-2.5 rounded-full text-sm font-semibold transition-colors ${
-                    active ? 'text-[#0b1514] font-extrabold' : 'text-slate-300 hover:text-white hover:bg-white/5'
+                    active
+                      ? 'text-[#16342c] font-extrabold'
+                      : 'text-[#f5efe4]/80 hover:text-white hover:bg-white/10'
                   }`}
                 >
                   {active && (
                     <motion.div
                       layoutId="sidebar-active-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#b4cec7]"
+                      className="absolute inset-0 rounded-full bg-[#f5efe4] shadow-xs"
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-3 min-w-0">
                     <span className="relative">
                       <Icon className="w-4 h-4 shrink-0" />
                       {sidebarCollapsed && item.badge && item.badge > 0 ? (
-                        <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400" />
+                        <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#cf432e]" />
                       ) : null}
                     </span>
                     {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
@@ -392,8 +399,8 @@ export function App() {
                     <span
                       className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                         active
-                          ? 'bg-[#0b1514] text-emerald-300'
-                          : 'bg-emerald-400/20 text-emerald-300'
+                          ? 'bg-[#cf432e] text-white'
+                          : 'bg-[#cf432e]/90 text-white'
                       }`}
                     >
                       {item.badge}
@@ -406,13 +413,13 @@ export function App() {
         </div>
 
         {/* Bottom Status & Sign Out */}
-        <div className="pt-3 border-t border-white/10 space-y-2">
+        <div className="pt-3 border-t border-white/15 space-y-2">
           {!sidebarCollapsed && (
-            <div className="px-3 py-2 rounded-2xl bg-white/5 border border-white/5 flex items-center gap-2">
+            <div className="px-3 py-2 rounded-2xl bg-black/20 border border-white/10 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-emerald-200 truncate">Supabase Online</p>
-                <p className="text-[10px] text-slate-400 truncate">{session.user.email}</p>
+                <p className="text-[11px] font-bold text-[#f5efe4] truncate">Supabase Online</p>
+                <p className="text-[10px] text-[#f5efe4]/60 truncate">{session.user.email}</p>
               </div>
             </div>
           )}
@@ -422,7 +429,7 @@ export function App() {
             title="Cerrar sesión"
             className={`w-full flex items-center ${
               sidebarCollapsed ? 'justify-center' : 'gap-2 px-3'
-            } py-2 rounded-full text-xs font-semibold text-slate-400 hover:bg-white/10 hover:text-white transition`}
+            } py-2 rounded-full text-xs font-semibold text-[#f5efe4]/70 hover:bg-white/10 hover:text-white transition`}
           >
             <LogOut className="w-4 h-4 shrink-0" />
             {!sidebarCollapsed && <span>Cerrar sesión</span>}
@@ -432,25 +439,26 @@ export function App() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Top Bar (Dosely-style Search Pill + Quick Actions + Theme Switch) */}
-        <header className="sticky top-0 z-30 bg-[#0d1514] md:bg-white/90 md:backdrop-blur-md text-white md:text-slate-900 border-b border-white/10 md:border-slate-200 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 transition-colors">
+        {/* Sticky Top Bar */}
+        <header className="sticky top-0 z-30 bg-[#16342c] md:bg-[#fffdf9]/90 dark:md:bg-[#131c1a]/90 md:backdrop-blur-md text-[#f5efe4] md:text-[#162d26] border-b border-white/10 md:border-[#e4dac7] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 transition-colors">
           {/* Mobile Brand */}
           <div className="flex items-center gap-2 md:hidden shrink-0">
-            <div className="w-8 h-8 rounded-full bg-emerald-400/15 border border-emerald-400/30 flex items-center justify-center">
-              <Truck className="w-4 h-4 text-emerald-300" />
+            <div className="relative w-8 h-8 rounded-full bg-[#f5efe4]/15 border border-[#f5efe4]/25 flex items-center justify-center">
+              <Truck className="w-4 h-4 text-[#f5efe4]" />
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#cf432e]" />
             </div>
-            <h1 className="font-extrabold text-sm tracking-tight">ProtoFlota</h1>
+            <h1 className="font-extrabold text-sm tracking-tight text-[#fffdf9]">ProtoFlota</h1>
           </div>
 
-          {/* Desktop Search Pill (Ctrl+K like Dosely) */}
+          {/* Desktop Search Pill (Ctrl+K) */}
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-slate-100 hover:bg-slate-200/80 border border-slate-200 text-slate-500 text-xs font-semibold w-72 transition"
+            className="hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-[#f5efe4] hover:bg-[#efe7d8] border border-[#e4dac7] text-[#5a6c65] text-xs font-semibold w-72 transition"
           >
-            <Search className="w-3.5 h-3.5 text-slate-400" />
+            <Search className="w-3.5 h-3.5 text-[#5a6c65]" />
             <span className="flex-1 text-left">Buscar patente, chofer, OT...</span>
-            <kbd className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-500">
+            <kbd className="px-1.5 py-0.5 rounded-md bg-[#fffdf9] border border-[#e4dac7] text-[10px] font-bold text-[#16342c]">
               Ctrl K
             </kbd>
           </button>
@@ -462,7 +470,7 @@ export function App() {
               type="button"
               onClick={() => setPaletteOpen(true)}
               title="Buscar patente, chofer u OT"
-              className="md:hidden p-2 rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
+              className="md:hidden p-2 rounded-full bg-white/10 text-[#f5efe4] hover:bg-white/20"
             >
               <Search className="w-4 h-4" />
             </button>
@@ -471,10 +479,10 @@ export function App() {
               whileTap={{ scale: 0.96 }}
               type="button"
               onClick={() => setBulkEntityType(tab === 'fleet' ? 'TRACTOR' : 'DRIVER')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-[#0b1514] text-xs font-extrabold transition"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-[#efe7d8] hover:bg-[#e4dac7] border border-[#d6c9b2] text-[#16342c] text-xs font-extrabold transition"
               title="Carga Masiva Mensual (F.931 / Seguros)"
             >
-              <Layers className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5 text-[#1d4439]" />
               <span className="hidden sm:inline">Carga Masiva</span>
               <span className="sm:hidden">Masiva</span>
             </motion.button>
@@ -483,7 +491,7 @@ export function App() {
               whileTap={{ scale: 0.96 }}
               type="button"
               onClick={() => setPdfModalSelection({})}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-sky-400 hover:bg-sky-300 text-[#0b1514] text-xs font-extrabold transition"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-[#1d4439] hover:bg-[#16342c] text-[#fffdf9] border border-white/15 md:border-transparent text-xs font-extrabold transition"
             >
               <FileStack className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Carpeta PDF</span>
@@ -495,8 +503,8 @@ export function App() {
               whileTap={{ scale: 0.92 }}
               type="button"
               onClick={() => setDarkMode((d) => !d)}
-              title={darkMode ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro (Dosely)'}
-              className="p-2 rounded-full bg-white/10 md:bg-slate-100 text-amber-300 md:text-slate-700 hover:bg-white/20 md:hover:bg-slate-200 transition"
+              title={darkMode ? 'Cambiar a Brioche & Balsam (Claro)' : 'Cambiar a Modo Oscuro'}
+              className="p-2 rounded-full bg-white/10 md:bg-[#f5efe4] text-amber-300 md:text-[#16342c] hover:bg-white/20 md:hover:bg-[#efe7d8] border border-transparent md:border-[#e4dac7] transition"
             >
               {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </motion.button>
@@ -506,7 +514,7 @@ export function App() {
               onClick={loadAllData}
               disabled={loadingData}
               title="Actualizar datos"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 md:bg-slate-100 text-slate-200 md:text-slate-700 hover:bg-white/20 md:hover:bg-slate-200 text-xs font-semibold transition"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 md:bg-[#f5efe4] text-[#f5efe4] md:text-[#16342c] hover:bg-white/20 md:hover:bg-[#efe7d8] border border-transparent md:border-[#e4dac7] text-xs font-semibold transition"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
             </button>
@@ -516,7 +524,7 @@ export function App() {
               onClick={() => handleNavClick('settings')}
               title="GPS y Reglas"
               className={`md:hidden p-2 rounded-full ${
-                tab === 'settings' ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-slate-300'
+                tab === 'settings' ? 'bg-[#f5efe4] text-[#16342c]' : 'bg-white/10 text-[#f5efe4]'
               }`}
             >
               <Radio className="w-4 h-4" />
@@ -525,7 +533,7 @@ export function App() {
         </header>
 
         {/* Mobile Animated Company Filter Strip */}
-        <div className="md:hidden bg-[#0d1514] px-3 py-2 flex gap-1.5 border-b border-white/10">
+        <div className="md:hidden bg-[#16342c] px-3 py-2 flex gap-1.5 border-b border-white/10">
           {(
             [
               ['ALL', `Todas (${companyCounts.ALL})`],
@@ -544,7 +552,7 @@ export function App() {
                   setSelectedDriverId(null);
                 }}
                 className={`relative flex-1 py-1.5 px-2 rounded-full text-[11px] font-extrabold transition ${
-                  active ? 'text-[#0b1514]' : 'text-slate-300'
+                  active ? 'text-[#16342c]' : 'text-[#f5efe4]/80'
                 }`}
               >
                 {active && (
@@ -552,7 +560,7 @@ export function App() {
                     layoutId="mobile-company-pill"
                     transition={{ type: 'spring', stiffness: 450, damping: 34 }}
                     className={`absolute inset-0 rounded-full ${
-                      val === 'OTAPEYA' ? 'bg-violet-300' : 'bg-emerald-300'
+                      val === 'OTAPEYA' ? 'bg-[#e8def8]' : 'bg-[#f5efe4]'
                     }`}
                   />
                 )}
@@ -702,7 +710,7 @@ export function App() {
       </div>
 
       {/* Mobile Bottom Navigation with Sliding Active Pill */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 safe-bottom shadow-lg">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#fffdf9] dark:bg-[#131c1a] border-t border-[#e4dac7] safe-bottom shadow-lg">
         <div className="grid grid-cols-5 px-1 py-1">
           {mobileNavItems.map((item) => {
             const Icon = item.icon;
@@ -713,20 +721,20 @@ export function App() {
                 type="button"
                 onClick={() => handleNavClick(item.key)}
                 className={`relative py-2 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition ${
-                  active ? 'text-emerald-700' : 'text-slate-500'
+                  active ? 'text-[#16342c] dark:text-emerald-300' : 'text-slate-500'
                 }`}
               >
                 {active && (
                   <motion.div
                     layoutId="mobile-bottom-pill"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-x-1.5 inset-y-0.5 rounded-2xl bg-emerald-500/15"
+                    className="absolute inset-x-1.5 inset-y-0.5 rounded-2xl bg-[#16342c]/12 dark:bg-emerald-500/15"
                   />
                 )}
                 <span className="relative z-10">
                   <Icon className="w-5 h-5" />
                   {item.badge && item.badge > 0 ? (
-                    <span className="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-extrabold flex items-center justify-center">
+                    <span className="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#cf432e] text-white text-[9px] font-extrabold flex items-center justify-center">
                       {item.badge}
                     </span>
                   ) : null}

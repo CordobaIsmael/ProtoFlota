@@ -55,15 +55,16 @@ export function AuthScreen() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
-        <div className="bg-slate-950 text-white p-6 text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-sky-500/20 border border-sky-400/30 mb-3">
-            <Truck className="w-8 h-8 text-sky-400" />
+    <div className="min-h-screen bg-[#16342c] flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md bg-[#fffdf9] rounded-3xl shadow-2xl overflow-hidden border border-[#e4dac7]">
+        <div className="bg-[#122b24] text-[#f5efe4] p-6 text-center">
+          <div className="relative inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#f5efe4]/15 border border-[#f5efe4]/25 mb-3">
+            <Truck className="w-8 h-8 text-[#f5efe4]" />
+            <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#cf432e] ring-2 ring-[#122b24]" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">ProtoFlota</h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Control de Flota, Vencimientos &amp; Altas — Carga Express
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#fffdf9]">ProtoFlota</h1>
+          <p className="text-[#f5efe4]/70 text-sm mt-1">
+            Interprovincial &amp; Otapeya — Control de Flota
           </p>
         </div>
 

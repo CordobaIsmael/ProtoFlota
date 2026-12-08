@@ -672,7 +672,7 @@ export function ReportsIncidentsTab({
               <button
                 type="button"
                 onClick={openNewIncident}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#cf432e] hover:bg-[#b63623] text-white text-xs font-extrabold shadow-xs transition"
               >
                 <Plus className="w-4 h-4" />
                 Reportar Incidente
@@ -749,9 +749,9 @@ export function ReportsIncidentsTab({
                         className={`w-full rounded-t-lg transition-colors ${
                           row.count > 0
                             ? isHovered
-                              ? 'bg-amber-500'
-                              : 'bg-amber-400'
-                            : 'bg-slate-200/70'
+                              ? 'bg-[#b63623]'
+                              : 'bg-[#cf432e]'
+                            : 'bg-[#e4dac7]/70'
                         }`}
                       />
                     </div>
@@ -1055,11 +1055,11 @@ export function ReportsIncidentsTab({
               </h3>
               <div className="flex items-center gap-3 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1 text-amber-700">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-amber-400" />
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#d98a2b]" />
                   Gasoil
                 </span>
-                <span className="inline-flex items-center gap-1 text-sky-700">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-sky-500" />
+                <span className="inline-flex items-center gap-1 text-[#1d4439]">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#1d4439]" />
                   Taller / Compras
                 </span>
               </div>
@@ -1113,10 +1113,10 @@ export function ReportsIncidentsTab({
                         {row.total > 0 && (
                           <>
                             {maintShare > 0 && (
-                              <div className="w-full bg-sky-500" style={{ height: `${maintShare}%` }} />
+                              <div className="w-full bg-[#1d4439]" style={{ height: `${maintShare}%` }} />
                             )}
                             {fuelShare > 0 && (
-                              <div className="w-full bg-amber-400" style={{ height: `${fuelShare}%` }} />
+                              <div className="w-full bg-[#d98a2b]" style={{ height: `${fuelShare}%` }} />
                             )}
                           </>
                         )}
