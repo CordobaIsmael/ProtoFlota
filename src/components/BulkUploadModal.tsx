@@ -11,8 +11,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { companyLabel } from '../lib/compliance';
 import { supabase } from '../lib/supabase';
-import type { DocumentRequirement, Driver, EntityType, Vehicle } from '../types/fleet';
+import type { CompanyName, DocumentRequirement, Driver, EntityType, Vehicle } from '../types/fleet';
 
 interface BulkUploadModalProps {
   drivers: Driver[];
@@ -20,6 +21,7 @@ interface BulkUploadModalProps {
   requirements: DocumentRequirement[];
   userId: string;
   initialEntityType?: EntityType;
+  initialCompany?: 'ALL' | CompanyName;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }
@@ -30,9 +32,11 @@ export function BulkUploadModal({
   requirements,
   userId,
   initialEntityType = 'DRIVER',
+  initialCompany = 'ALL',
   onClose,
   onSaved,
 }: BulkUploadModalProps) {
+  const [companyFilter, setCompanyFilter] = useState<'ALL' | CompanyName>(initialCompany);
   const [entityType, setEntityType] = useState<EntityType>(initialEntityType);
   const [requirementId, setRequirementId] = useState<string>('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -79,6 +83,7 @@ export function BulkUploadModal({
       return drivers
         .filter((d) => {
           if (d.onboarding_status === 'BAJA') return false;
+          if (companyFilter !== 'ALL' && d.company !== companyFilter) return false;
           if (
             activeRequirement.applies_to_employment !== 'ALL' &&
             activeRequirement.applies_to_employment !== d.employment_type
@@ -90,7 +95,7 @@ export function BulkUploadModal({
         .map((d) => ({
           id: d.id,
           title: d.full_name,
-          subtitle: `DNI ${d.dni} · ${d.employment_type === 'PROPIO' ? 'Propio (F.931)' : 'Tercero / Mono'}`,
+          subtitle: `${companyLabel(d.company)} · DNI ${d.dni} · ${d.employment_type === 'PROPIO' ? 'Propio (F.931)' : 'Tercero / Mono'}`,
           badge: d.onboarding_status === 'EN_ALTA' ? 'EN ALTA' : undefined,
         }));
     }
@@ -98,6 +103,7 @@ export function BulkUploadModal({
     return vehicles
       .filter((v) => {
         if (v.status === 'BAJA' || v.asset_type !== entityType) return false;
+        if (companyFilter !== 'ALL' && v.company !== companyFilter) return false;
         if (
           activeRequirement.applies_to_ownership !== 'ALL' &&
           activeRequirement.applies_to_ownership !== v.ownership
@@ -112,10 +118,10 @@ export function BulkUploadModal({
       .map((v) => ({
         id: v.id,
         title: `${v.plate}${v.internal_code ? ` (${v.internal_code})` : ''}`,
-        subtitle: `${[v.brand, v.model].filter(Boolean).join(' ') || v.asset_type} · ${v.ownership}`,
+        subtitle: `${companyLabel(v.company)} · ${[v.brand, v.model].filter(Boolean).join(' ') || v.asset_type} · ${v.ownership}`,
         badge: v.has_senasa ? 'SENASA' : undefined,
       }));
-  }, [entityType, activeRequirement, drivers, vehicles]);
+  }, [entityType, activeRequirement, drivers, vehicles, companyFilter]);
 
   function handleSwitchEntity(next: EntityType) {
     setEntityType(next);
@@ -318,6 +324,40 @@ export function BulkUploadModal({
               <span>{successMsg}</span>
             </div>
           )}
+
+          {/* Step 0: Company Filter */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1.5">
+              Empresa (ej. F.931 de Interprovincial vs. Otapeya)
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  ['ALL', 'Todas'],
+                  ['INTERPROVINCIAL', 'Interprovincial'],
+                  ['OTAPEYA', 'Otapeya'],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => {
+                    setCompanyFilter(val);
+                    setSelectedIds(new Set());
+                  }}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
+                    companyFilter === val
+                      ? val === 'OTAPEYA'
+                        ? 'bg-violet-600 text-white border-violet-600'
+                        : 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Step 1: Entity Type */}
           <div>

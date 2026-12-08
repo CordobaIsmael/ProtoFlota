@@ -1,3 +1,4 @@
+export type CompanyName = 'INTERPROVINCIAL' | 'OTAPEYA';
 export type AssetType = 'TRACTOR' | 'SEMI' | 'CHASIS';
 export type OperationScope = 'LARGA_DISTANCIA' | 'LOCAL' | 'AMBOS';
 export type OwnershipType = 'PROPIO' | 'TERCERO';
@@ -19,6 +20,7 @@ export interface Profile {
 
 export interface Vehicle {
   id: string;
+  company: CompanyName;
   plate: string;
   internal_code: string | null;
   asset_type: AssetType;
@@ -45,6 +47,7 @@ export interface Vehicle {
 
 export interface Driver {
   id: string;
+  company: CompanyName;
   full_name: string;
   dni: string;
   cuil_cuit: string | null;

@@ -20,6 +20,7 @@ import { SettingsGpsTab } from './components/SettingsGpsTab';
 import { supabase } from './lib/supabase';
 import type {
   ActiveSet,
+  CompanyName,
   ComplianceDocument,
   DocumentRequirement,
   Driver,
@@ -36,6 +37,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
 
   const [tab, setTab] = useState<TabKey>('dashboard');
+  const [companyFilter, setCompanyFilter] = useState<'ALL' | CompanyName>('ALL');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
   const [fleetFilterHint, setFleetFilterHint] = useState<string | undefined>(undefined);
@@ -124,6 +126,25 @@ export function App() {
     setDriverFilterHint(undefined);
   }
 
+  const filteredVehicles =
+    companyFilter === 'ALL' ? vehicles : vehicles.filter((v) => v.company === companyFilter);
+  const filteredDrivers =
+    companyFilter === 'ALL' ? drivers : drivers.filter((d) => d.company === companyFilter);
+  const filteredSets =
+    companyFilter === 'ALL'
+      ? activeSets
+      : activeSets.filter((s) => {
+          const trc = vehicles.find((v) => v.id === s.tractor_id);
+          const drv = drivers.find((d) => d.id === s.driver_id);
+          return trc?.company === companyFilter || drv?.company === companyFilter;
+        });
+
+  const companyCounts = {
+    ALL: vehicles.filter((v) => v.status !== 'BAJA').length,
+    INTERPROVINCIAL: vehicles.filter((v) => v.status !== 'BAJA' && v.company === 'INTERPROVINCIAL').length,
+    OTAPEYA: vehicles.filter((v) => v.status !== 'BAJA' && v.company === 'OTAPEYA').length,
+  };
+
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
@@ -135,7 +156,40 @@ export function App() {
             </div>
             <div>
               <h1 className="font-extrabold text-base tracking-tight">ProtoFlota</h1>
-              <p className="text-[11px] text-slate-400">Carga Express · SENASA</p>
+              <p className="text-[11px] text-slate-400">Interprovincial · Otapeya</p>
+            </div>
+          </div>
+
+          {/* Company Switcher in Sidebar */}
+          <div className="px-1 space-y-1.5">
+            <p className="text-[10px] font-bold text-slate-500 uppercase px-2">Empresa</p>
+            <div className="grid grid-cols-1 gap-1">
+              {(
+                [
+                  ['ALL', `Todas (${companyCounts.ALL})`],
+                  ['INTERPROVINCIAL', `Interprovincial (${companyCounts.INTERPROVINCIAL})`],
+                  ['OTAPEYA', `Otapeya (${companyCounts.OTAPEYA})`],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => {
+                    setCompanyFilter(val);
+                    setSelectedVehicleId(null);
+                    setSelectedDriverId(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    companyFilter === val
+                      ? val === 'OTAPEYA'
+                        ? 'bg-violet-500 text-white'
+                        : 'bg-slate-800 text-sky-300 border border-sky-500/40'
+                      : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -236,12 +290,42 @@ export function App() {
           </div>
         </header>
 
+        {/* Mobile Company Filter Strip */}
+        <div className="md:hidden bg-slate-900 px-3 py-2 flex gap-1.5 border-b border-slate-800">
+          {(
+            [
+              ['ALL', `Todas (${companyCounts.ALL})`],
+              ['INTERPROVINCIAL', `Interprov. (${companyCounts.INTERPROVINCIAL})`],
+              ['OTAPEYA', `Otapeya (${companyCounts.OTAPEYA})`],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => {
+                setCompanyFilter(val);
+                setSelectedVehicleId(null);
+                setSelectedDriverId(null);
+              }}
+              className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+                companyFilter === val
+                  ? val === 'OTAPEYA'
+                    ? 'bg-violet-500 text-white'
+                    : 'bg-sky-500 text-slate-950'
+                  : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <main className="flex-1 p-4 pb-24 md:pb-8 max-w-5xl w-full mx-auto">
           {tab === 'dashboard' && (
             <DashboardTab
-              vehicles={vehicles}
-              drivers={drivers}
-              activeSets={activeSets}
+              vehicles={filteredVehicles}
+              drivers={filteredDrivers}
+              activeSets={filteredSets}
               requirements={requirements}
               documents={documents}
               onNavigateVehicle={(id) => {
@@ -270,11 +354,12 @@ export function App() {
 
           {tab === 'fleet' && (
             <FleetTab
-              key={fleetFilterHint || 'fleet-default'}
-              vehicles={vehicles}
+              key={`${companyFilter}-${fleetFilterHint || 'fleet-default'}`}
+              vehicles={filteredVehicles}
               requirements={requirements}
               documents={documents}
               userId={session.user.id}
+              defaultCompany={companyFilter === 'ALL' ? 'INTERPROVINCIAL' : companyFilter}
               selectedVehicleId={selectedVehicleId}
               initialStatusFilter={fleetFilterHint}
               onSelectVehicle={setSelectedVehicleId}
@@ -286,12 +371,13 @@ export function App() {
 
           {tab === 'drivers' && (
             <DriversTab
-              key={driverFilterHint || 'drivers-default'}
-              drivers={drivers}
+              key={`${companyFilter}-${driverFilterHint || 'drivers-default'}`}
+              drivers={filteredDrivers}
               requirements={requirements}
               documents={documents}
               whatsappLogs={whatsappLogs}
               userId={session.user.id}
+              defaultCompany={companyFilter === 'ALL' ? 'INTERPROVINCIAL' : companyFilter}
               selectedDriverId={selectedDriverId}
               initialFilter={driverFilterHint}
               onSelectDriver={setSelectedDriverId}
@@ -303,7 +389,7 @@ export function App() {
 
           {tab === 'settings' && (
             <SettingsGpsTab
-              vehicles={vehicles}
+              vehicles={filteredVehicles}
               requirements={requirements}
               gpsIntegrations={gpsIntegrations}
               onReload={loadAllData}
@@ -354,6 +440,7 @@ export function App() {
           requirements={requirements}
           userId={session.user.id}
           initialEntityType={bulkEntityType}
+          initialCompany={companyFilter}
           onClose={() => setBulkEntityType(null)}
           onSaved={loadAllData}
         />

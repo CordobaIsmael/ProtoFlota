@@ -21,6 +21,8 @@ import {
 import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
   buildDriverWhatsAppMessage,
+  companyBadgeStyle,
+  companyLabel,
   evaluateDriver,
   getWhatsAppUrl,
   statusBadgeStyle,
@@ -28,6 +30,7 @@ import {
 } from '../lib/compliance';
 import { supabase } from '../lib/supabase';
 import type {
+  CompanyName,
   ComplianceDocument,
   DocumentRequirement,
   Driver,
@@ -45,6 +48,7 @@ interface DriversTabProps {
   documents: ComplianceDocument[];
   whatsappLogs: WhatsAppLog[];
   userId: string;
+  defaultCompany: CompanyName;
   selectedDriverId: string | null;
   initialFilter?: string;
   onSelectDriver: (id: string | null) => void;
@@ -59,6 +63,7 @@ export function DriversTab({
   documents,
   whatsappLogs,
   userId,
+  defaultCompany,
   selectedDriverId,
   initialFilter,
   onSelectDriver,
@@ -77,6 +82,7 @@ export function DriversTab({
   const [copiedMsg, setCopiedMsg] = useState(false);
 
   // Form state
+  const [company, setCompany] = useState<CompanyName>(defaultCompany);
   const [fullName, setFullName] = useState('');
   const [dni, setDni] = useState('');
   const [cuilCuit, setCuilCuit] = useState('');
@@ -91,6 +97,7 @@ export function DriversTab({
 
   function openNewDriver() {
     setEditingDriver(null);
+    setCompany(defaultCompany);
     setFullName('');
     setDni('');
     setCuilCuit('');
@@ -106,6 +113,7 @@ export function DriversTab({
 
   function openEditDriver(d: Driver) {
     setEditingDriver(d);
+    setCompany(d.company ?? 'INTERPROVINCIAL');
     setFullName(d.full_name);
     setDni(d.dni);
     setCuilCuit(d.cuil_cuit ?? '');
@@ -125,6 +133,7 @@ export function DriversTab({
     setSaving(true);
     try {
       const payload = {
+        company,
         full_name: fullName.trim(),
         dni: dni.trim().replace(/\./g, ''),
         cuil_cuit: cuilCuit.trim() || null,
@@ -216,6 +225,35 @@ export function DriversTab({
                 {formError}
               </div>
             )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                Empresa *
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['INTERPROVINCIAL', 'Interprovincial'],
+                    ['OTAPEYA', 'Otapeya'],
+                  ] as const
+                ).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setCompany(val)}
+                    className={`py-2 rounded-xl text-xs font-bold border transition ${
+                      company === val
+                        ? val === 'OTAPEYA'
+                          ? 'bg-violet-600 text-white border-violet-600'
+                          : 'bg-sky-600 text-white border-sky-600'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
@@ -459,6 +497,11 @@ export function DriversTab({
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
+            <span
+              className={`px-2.5 py-1 rounded-lg border font-bold ${companyBadgeStyle(selectedDriver.company)}`}
+            >
+              {companyLabel(selectedDriver.company)}
+            </span>
             <span
               className={`px-2.5 py-1 rounded-lg font-bold ${
                 selectedDriver.employment_type === 'PROPIO'
@@ -763,6 +806,11 @@ export function DriversTab({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-extrabold text-slate-900">{driver.full_name}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${companyBadgeStyle(driver.company)}`}
+                        >
+                          {companyLabel(driver.company)}
+                        </span>
                         {driver.onboarding_status === 'EN_ALTA' && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[10px] font-extrabold">
                             <UserPlus className="w-3 h-3" />

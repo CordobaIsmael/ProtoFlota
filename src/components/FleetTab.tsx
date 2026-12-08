@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
+  companyBadgeStyle,
+  companyLabel,
   evaluateVehicle,
   formatDateAr,
   statusBadgeStyle,
@@ -25,6 +27,7 @@ import {
 import { supabase } from '../lib/supabase';
 import type {
   AssetType,
+  CompanyName,
   ComplianceDocument,
   DocumentRequirement,
   EvaluatedItem,
@@ -41,6 +44,7 @@ interface FleetTabProps {
   requirements: DocumentRequirement[];
   documents: ComplianceDocument[];
   userId: string;
+  defaultCompany: CompanyName;
   selectedVehicleId: string | null;
   initialStatusFilter?: string;
   onSelectVehicle: (id: string | null) => void;
@@ -54,6 +58,7 @@ export function FleetTab({
   requirements,
   documents,
   userId,
+  defaultCompany,
   selectedVehicleId,
   initialStatusFilter,
   onSelectVehicle,
@@ -72,6 +77,7 @@ export function FleetTab({
   } | null>(null);
 
   // Form state
+  const [company, setCompany] = useState<CompanyName>(defaultCompany);
   const [plate, setPlate] = useState('');
   const [internalCode, setInternalCode] = useState('');
   const [assetType, setAssetType] = useState<AssetType>('TRACTOR');
@@ -92,6 +98,7 @@ export function FleetTab({
 
   function openNewVehicle() {
     setEditingVehicle(null);
+    setCompany(defaultCompany);
     setPlate('');
     setInternalCode('');
     setAssetType('TRACTOR');
@@ -113,6 +120,7 @@ export function FleetTab({
 
   function openEditVehicle(v: Vehicle) {
     setEditingVehicle(v);
+    setCompany(v.company ?? 'INTERPROVINCIAL');
     setPlate(v.plate);
     setInternalCode(v.internal_code ?? '');
     setAssetType(v.asset_type);
@@ -144,6 +152,7 @@ export function FleetTab({
     setSaving(true);
     try {
       const payload = {
+        company,
         plate: normalizedPlate,
         internal_code: internalCode.trim() || null,
         asset_type: assetType,
@@ -262,6 +271,11 @@ export function FleetTab({
                 )}
                 <span className="px-2.5 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold">
                   {selectedVehicle.asset_type}
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-lg border text-xs font-bold ${companyBadgeStyle(selectedVehicle.company)}`}
+                >
+                  {companyLabel(selectedVehicle.company)}
                 </span>
               </div>
               <p className="text-sm text-slate-600 mt-1">
@@ -423,6 +437,35 @@ export function FleetTab({
                 {formError}
               </div>
             )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                Empresa *
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['INTERPROVINCIAL', 'Interprovincial'],
+                    ['OTAPEYA', 'Otapeya'],
+                  ] as const
+                ).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setCompany(val)}
+                    className={`py-2 rounded-xl text-xs font-bold border transition ${
+                      company === val
+                        ? val === 'OTAPEYA'
+                          ? 'bg-violet-600 text-white border-violet-600'
+                          : 'bg-sky-600 text-white border-sky-600'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -779,6 +822,11 @@ export function FleetTab({
                 </div>
 
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  <span
+                    className={`px-2 py-0.5 rounded-md border font-bold ${companyBadgeStyle(vehicle.company)}`}
+                  >
+                    {companyLabel(vehicle.company)}
+                  </span>
                   {vehicle.has_senasa && (
                     <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold">
                       SENASA

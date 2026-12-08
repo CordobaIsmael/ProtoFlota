@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  companyLabel,
   evaluateDriver,
   evaluateVehicle,
   statusBadgeStyle,
@@ -121,7 +122,7 @@ export function PdfBundleModal({
         key: `drv-${selectedDriver.id}`,
         sectionTitle: 'CHOFER',
         entityTitle: selectedDriver.full_name,
-        entitySubtitle: `DNI ${selectedDriver.dni}${selectedDriver.cuil_cuit ? ` · CUIT/L ${selectedDriver.cuil_cuit}` : ''} · ${
+        entitySubtitle: `${companyLabel(selectedDriver.company)} · DNI ${selectedDriver.dni}${selectedDriver.cuil_cuit ? ` · CUIT/L ${selectedDriver.cuil_cuit}` : ''} · ${
           selectedDriver.employment_type === 'PROPIO' ? 'Propio (F.931)' : 'Tercero / Monotributista'
         }`,
         aptitude: ev.aptitude,
@@ -136,6 +137,7 @@ export function PdfBundleModal({
         sectionTitle: selectedTractor.asset_type === 'CHASIS' ? 'CHASIS / UTILITARIO' : 'TRACTOR',
         entityTitle: `${selectedTractor.plate}${selectedTractor.internal_code ? ` (${selectedTractor.internal_code})` : ''}`,
         entitySubtitle: [
+          companyLabel(selectedTractor.company),
           [selectedTractor.brand, selectedTractor.model, selectedTractor.year].filter(Boolean).join(' '),
           selectedTractor.ownership === 'TERCERO' ? 'Tercero' : 'Propio',
           selectedTractor.has_senasa ? 'SENASA Carga Seca' : null,
@@ -154,6 +156,7 @@ export function PdfBundleModal({
         sectionTitle: 'SEMIRREMOLQUE',
         entityTitle: `${selectedSemi.plate}${selectedSemi.internal_code ? ` (${selectedSemi.internal_code})` : ''}`,
         entitySubtitle: [
+          companyLabel(selectedSemi.company),
           [selectedSemi.brand, selectedSemi.model, selectedSemi.year].filter(Boolean).join(' '),
           selectedSemi.has_senasa ? 'SENASA Carga Seca' : null,
         ]

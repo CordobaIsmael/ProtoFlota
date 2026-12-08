@@ -385,6 +385,16 @@ export function statusBadgeStyle(status: ItemTrafficStatus | OverallAptitude): s
   }
 }
 
+export function companyLabel(company: 'INTERPROVINCIAL' | 'OTAPEYA'): string {
+  return company === 'OTAPEYA' ? 'Otapeya' : 'Interprovincial';
+}
+
+export function companyBadgeStyle(company: 'INTERPROVINCIAL' | 'OTAPEYA'): string {
+  return company === 'OTAPEYA'
+    ? 'bg-violet-100 text-violet-800 border-violet-200'
+    : 'bg-sky-100 text-sky-800 border-sky-200';
+}
+
 export function statusLabel(status: ItemTrafficStatus | OverallAptitude): string {
   switch (status) {
     case 'APTO':
