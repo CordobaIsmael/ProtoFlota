@@ -59,7 +59,8 @@ export function formatCuit(raw: string | number | null | undefined): string | nu
 
 function decodeBase64Json(b64: string): Record<string, unknown> | null {
   try {
-    let normalized = decodeURIComponent(b64).trim().replace(/-/g, '+').replace(/_/g, '/');
+    // URLSearchParams.get('p') already percent-decodes and turns unescaped '+' into spaces.
+    let normalized = b64.trim().replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
     while (normalized.length % 4 !== 0) normalized += '=';
     const bin = atob(normalized);
     const bytes = new Uint8Array(bin.length);
@@ -135,9 +136,10 @@ export function parseAfipQrContent(qrText: string): AfipQrData | null {
   const nroStr = String(nroCmp).padStart(8, '0');
   const formattedNumber = `${tipoInfo.letter}-${ptoStr}-${nroStr}`;
 
+  const rawVer = Number(payload.ver ?? 1);
   return {
     rawUrl: trimmed,
-    ver: Number(payload.ver ?? 1),
+    ver: Number.isFinite(rawVer) && rawVer > 0 ? rawVer : 1,
     fecha: rawFecha,
     cuitEmisor: formatCuit(payload.cuit as string | number | undefined),
     ptoVta,

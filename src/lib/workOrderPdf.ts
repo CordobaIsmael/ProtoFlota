@@ -31,6 +31,16 @@ function safeText(input: string): string {
     .trim();
 }
 
+function truncateToWidth(text: string, font: PDFFont, fontSize: number, maxWidth: number): string {
+  const clean = safeText(text).replace(/\n+/g, ' ');
+  if (font.widthOfTextAtSize(clean, fontSize) <= maxWidth) return clean;
+  let end = clean.length;
+  while (end > 1 && font.widthOfTextAtSize(`${clean.slice(0, end)}...`, fontSize) > maxWidth) {
+    end--;
+  }
+  return `${clean.slice(0, end)}...`;
+}
+
 function wrapLines(text: string, font: PDFFont, fontSize: number, maxWidth: number): string[] {
   const result: string[] = [];
   const paragraphs = safeText(text).split('\n');
@@ -49,7 +59,21 @@ function wrapLines(text: string, font: PDFFont, fontSize: number, maxWidth: numb
         current = candidate;
       } else {
         if (current) result.push(current);
-        current = word;
+        if (font.widthOfTextAtSize(word, fontSize) <= maxWidth) {
+          current = word;
+        } else {
+          // Break very long unbroken tokens (e.g. URLs, serial numbers) cleanly
+          let chunk = '';
+          for (const ch of word) {
+            if (font.widthOfTextAtSize(chunk + ch, fontSize) <= maxWidth) {
+              chunk += ch;
+            } else {
+              if (chunk) result.push(chunk);
+              chunk = ch;
+            }
+          }
+          current = chunk;
+        }
       }
     }
     if (current) result.push(current);
@@ -279,16 +303,18 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
     borderWidth: 1,
   });
 
+  let currentPage = page;
+  const maxValueW = contentW - 178;
   let rowY = y - 22;
   for (const row of infoRows) {
-    page.drawText(safeText(row.label), {
+    currentPage.drawText(safeText(row.label), {
       x: margin + 14,
       y: rowY,
       size: 9.5,
       font: fontBold,
       color: rgb(0.32, 0.38, 0.46),
     });
-    page.drawText(safeText(row.value), {
+    currentPage.drawText(truncateToWidth(row.value, fontBold, 10.5, maxValueW), {
       x: margin + 165,
       y: rowY,
       size: 10.5,
@@ -300,8 +326,29 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
 
   y -= infoBoxH + 24;
 
-  // === 4. TAREAS A REALIZAR ===
-  page.drawText('TAREAS A REALIZAR / AUTORIZACION:', {
+  const drawContinuationHeader = () => {
+    currentPage = pdf.addPage([A4_W, A4_H]);
+    currentPage.drawText(
+      safeText(`${isGasoil ? 'ORDEN DE GASOIL' : 'ORDEN DE TRABAJO'} N° ${input.otNumber} — Continuación`),
+      {
+        x: margin,
+        y: A4_H - 44,
+        size: 11,
+        font: fontBold,
+        color: rgb(0.06, 0.09, 0.16),
+      }
+    );
+    currentPage.drawLine({
+      start: { x: margin, y: A4_H - 54 },
+      end: { x: A4_W - margin, y: A4_H - 54 },
+      thickness: 1,
+      color: isOtapeya ? rgb(0.49, 0.23, 0.93) : rgb(0.06, 0.09, 0.16),
+    });
+    y = A4_H - 76;
+  };
+
+  // === 4. TAREAS A REALIZAR (with automatic pagination if text is long) ===
+  currentPage.drawText('TAREAS A REALIZAR / AUTORIZACION:', {
     x: margin,
     y,
     size: 10.5,
@@ -311,39 +358,62 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
   y -= 10;
 
   const taskLines = wrapLines(input.tasks, fontRegular, 10.5, contentW - 28);
-  const taskBoxH = Math.max(120, taskLines.length * 16 + 26);
+  const taskLineH = 16;
+  const pageBottomMargin = 62;
+  let lineIdx = 0;
 
-  page.drawRectangle({
-    x: margin,
-    y: y - taskBoxH,
-    width: contentW,
-    height: taskBoxH,
-    color: rgb(1, 1, 1),
-    borderColor: rgb(0.75, 0.8, 0.86),
-    borderWidth: 1,
-  });
+  while (lineIdx < taskLines.length || lineIdx === 0) {
+    const availH = y - pageBottomMargin;
+    const maxLinesHere = Math.max(1, Math.floor((availH - 26) / taskLineH));
+    const chunk = taskLines.slice(lineIdx, lineIdx + maxLinesHere);
+    const isFirstChunk = lineIdx === 0;
+    const boxH = Math.max(isFirstChunk ? 120 : 48, chunk.length * taskLineH + 26);
+    const clampedBoxH = Math.min(boxH, Math.max(48, availH));
 
-  let taskY = y - 20;
-  for (const line of taskLines) {
-    if (taskY < y - taskBoxH + 10) break;
-    page.drawText(line, {
-      x: margin + 14,
-      y: taskY,
-      size: 10.5,
-      font: fontRegular,
-      color: rgb(0.1, 0.14, 0.2),
+    currentPage.drawRectangle({
+      x: margin,
+      y: y - clampedBoxH,
+      width: contentW,
+      height: clampedBoxH,
+      color: rgb(1, 1, 1),
+      borderColor: rgb(0.75, 0.8, 0.86),
+      borderWidth: 1,
     });
-    taskY -= 16;
-  }
 
-  y -= taskBoxH + 26;
+    let taskY = y - 20;
+    for (const line of chunk) {
+      if (taskY < y - clampedBoxH + 10) break;
+      currentPage.drawText(line, {
+        x: margin + 14,
+        y: taskY,
+        size: 10.5,
+        font: fontRegular,
+        color: rgb(0.1, 0.14, 0.2),
+      });
+      taskY -= taskLineH;
+    }
+
+    lineIdx += chunk.length;
+    y -= clampedBoxH + 22;
+
+    if (lineIdx < taskLines.length) {
+      drawContinuationHeader();
+    } else {
+      break;
+    }
+  }
 
   // === 5. CONDICIONES ===
   const condText = input.conditionsText?.trim() || DEFAULT_OT_CONDITIONS;
   const condLines = wrapLines(condText, fontRegular, 9.2, contentW - 28);
   const condBoxH = condLines.length * 14 + 34;
+  const footerReservedTop = 152; // Signature lines sit at y = 131, keep clear buffer above
 
-  page.drawRectangle({
+  if (y - condBoxH < footerReservedTop) {
+    drawContinuationHeader();
+  }
+
+  currentPage.drawRectangle({
     x: margin,
     y: y - condBoxH,
     width: contentW,
@@ -353,7 +423,7 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
     borderWidth: 1,
   });
 
-  page.drawText('CONDICIONES OBLIGATORIAS:', {
+  currentPage.drawText('CONDICIONES OBLIGATORIAS:', {
     x: margin + 14,
     y: y - 18,
     size: 9.5,
@@ -363,7 +433,7 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
 
   let condY = y - 34;
   for (const line of condLines) {
-    page.drawText(line, {
+    currentPage.drawText(line, {
       x: margin + 14,
       y: condY,
       size: 9.2,
@@ -375,20 +445,23 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
 
   // === 6. SIGNATURE & AUTHORIZATION FOOTER ===
   const footerY = 105;
-  page.drawLine({
+  if (y - condBoxH - 16 < footerY + 28) {
+    drawContinuationHeader();
+  }
+  currentPage.drawLine({
     start: { x: margin, y: footerY + 26 },
     end: { x: margin + 210, y: footerY + 26 },
     thickness: 0.8,
     color: rgb(0.55, 0.6, 0.68),
   });
-  page.drawText(safeText(`Autorizado por: ${input.authorizedBy || 'Administración'}`), {
+  currentPage.drawText(truncateToWidth(`Autorizado por: ${input.authorizedBy || 'Administración'}`, fontBold, 9.5, 220), {
     x: margin,
     y: footerY + 12,
     size: 9.5,
     font: fontBold,
     color: rgb(0.15, 0.2, 0.28),
   });
-  page.drawText(isOtapeya ? 'Otapeya Logística SA' : 'Expreso Interprovincial SRL', {
+  currentPage.drawText(isOtapeya ? 'Otapeya Logística SA' : 'Expreso Interprovincial SRL', {
     x: margin,
     y: footerY - 2,
     size: 8.5,
@@ -396,13 +469,13 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
     color: rgb(0.45, 0.5, 0.58),
   });
 
-  page.drawLine({
+  currentPage.drawLine({
     start: { x: A4_W - margin - 210, y: footerY + 26 },
     end: { x: A4_W - margin, y: footerY + 26 },
     thickness: 0.8,
     color: rgb(0.55, 0.6, 0.68),
   });
-  page.drawText('Firma y Sello del Proveedor / Retira', {
+  currentPage.drawText('Firma y Sello del Proveedor / Retira', {
     x: A4_W - margin - 210,
     y: footerY + 12,
     size: 9,
@@ -410,7 +483,7 @@ export async function generateWorkOrderPdf(input: WorkOrderPdfInput): Promise<{
     color: rgb(0.35, 0.4, 0.48),
   });
 
-  page.drawText('Documento emitido digitalmente por ProtoFlota — Bahía Blanca', {
+  currentPage.drawText('Documento emitido digitalmente por ProtoFlota — Bahía Blanca', {
     x: margin,
     y: 36,
     size: 7.5,

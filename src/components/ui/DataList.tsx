@@ -83,7 +83,7 @@ export function SectionHeader({
           {title}
         </h3>
       </div>
-      {meta && (
+      {meta !== undefined && meta !== null && meta !== '' && (
         <span className="font-mono-tech text-xs text-[var(--pf-ink-muted)] shrink-0">
           {meta}
         </span>

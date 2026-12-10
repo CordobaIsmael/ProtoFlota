@@ -7,6 +7,7 @@ import {
   Save,
   Sliders,
 } from 'lucide-react';
+import { copyToClipboard, friendlyDbError } from '../lib/compliance';
 import { supabase } from '../lib/supabase';
 import type {
   DocumentRequirement,
@@ -56,7 +57,10 @@ export function SettingsGpsTab({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [editingGps, setEditingGps] = useState<Record<string, { url: string; interval: number; notes: string }>>({});
   const [savingGpsId, setSavingGpsId] = useState<string | null>(null);
+  const [savedGpsId, setSavedGpsId] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [reqError, setReqError] = useState<string | null>(null);
+  const [warningDaysDraft, setWarningDaysDraft] = useState<Record<string, string>>({});
 
   // Add Requirement Modal
   const [showNewReq, setShowNewReq] = useState(false);
@@ -69,14 +73,18 @@ export function SettingsGpsTab({
   const [reqResp, setReqResp] = useState<Responsibility>('CHOFER');
   const [reqClause, setReqClause] = useState(false);
   const [savingReq, setSavingReq] = useState(false);
+  const [newReqError, setNewReqError] = useState<string | null>(null);
 
   const megatransUnits = vehicles.filter((v) => v.status !== 'BAJA' && v.gps_provider === 'MEGATRANS');
   const globalGpsUnits = vehicles.filter((v) => v.status !== 'BAJA' && v.gps_provider === 'GLOBALGPS');
   const noGpsUnits = vehicles.filter((v) => v.status !== 'BAJA' && v.gps_provider === 'NINGUNO');
 
   async function handleSaveGpsConfig(integ: GpsIntegration) {
-    const draft = editingGps[integ.id];
-    if (!draft) return;
+    const draft = editingGps[integ.id] ?? {
+      url: integ.api_base_url ?? '',
+      interval: integ.sync_interval_minutes,
+      notes: integ.notes ?? '',
+    };
     setGpsError(null);
 
     const trimmedUrl = draft.url.trim();
@@ -114,9 +122,16 @@ export function SettingsGpsTab({
         })
         .eq('id', integ.id);
       if (error) {
-        setGpsError('No se pudo guardar la configuración GPS. Verificá que la URL sea HTTPS válida.');
+        setGpsError(friendlyDbError(error, 'No se pudo guardar la configuración GPS.'));
         return;
       }
+      setEditingGps((prev) => {
+        const next = { ...prev };
+        delete next[integ.id];
+        return next;
+      });
+      setSavedGpsId(integ.id);
+      setTimeout(() => setSavedGpsId((cur) => (cur === integ.id ? null : cur)), 2500);
       await onReload();
     } finally {
       setSavingGpsId(null);
@@ -124,27 +139,54 @@ export function SettingsGpsTab({
   }
 
   async function handleToggleRequirement(req: DocumentRequirement) {
-    await supabase
+    setReqError(null);
+    const { error } = await supabase
       .from('document_requirements')
       .update({ is_active: !req.is_active })
       .eq('id', req.id);
+    if (error) {
+      setReqError(friendlyDbError(error, 'No se pudo cambiar el estado del requisito.'));
+      return;
+    }
     await onReload();
   }
 
-  async function handleUpdateWarningDays(req: DocumentRequirement, days: number) {
-    await supabase
+  async function handleCommitWarningDays(req: DocumentRequirement) {
+    const raw = warningDaysDraft[req.id];
+    if (raw === undefined) return;
+    setWarningDaysDraft((prev) => {
+      const next = { ...prev };
+      delete next[req.id];
+      return next;
+    });
+    const trimmed = raw.trim();
+    if (trimmed === '') return;
+    const parsed = Math.min(365, Math.max(0, Math.round(Number(trimmed))));
+    if (!Number.isFinite(parsed) || parsed === req.warning_days) return;
+
+    setReqError(null);
+    const { error } = await supabase
       .from('document_requirements')
-      .update({ warning_days: Math.max(0, days) })
+      .update({ warning_days: parsed })
       .eq('id', req.id);
+    if (error) {
+      setReqError(friendlyDbError(error, 'No se pudo actualizar los días de aviso.'));
+      return;
+    }
     await onReload();
   }
 
   async function handleAddRequirement(e: FormEvent) {
     e.preventDefault();
     if (!reqName.trim()) return;
+    setNewReqError(null);
     setSavingReq(true);
     try {
-      const code = `CUSTOM_${reqEntity}_${Date.now().toString().slice(-5)}`;
+      const suffix =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().slice(0, 8).toUpperCase()
+          : `${Date.now()}`;
+      const code = `CUSTOM_${reqEntity}_${suffix}`;
       const { error } = await supabase.from('document_requirements').insert({
         code,
         name: reqName.trim(),
@@ -155,7 +197,7 @@ export function SettingsGpsTab({
         applies_to_scope: 'ALL',
         requires_senasa_flag: false,
         has_expiration: reqHasExp,
-        warning_days: reqHasExp ? Number(reqWarnDays) || 30 : 0,
+        warning_days: reqHasExp ? Math.max(0, Number(reqWarnDays) || 30) : 0,
         is_mandatory: true,
         is_active: true,
         responsibility: reqResp,
@@ -169,6 +211,8 @@ export function SettingsGpsTab({
       setReqDesc('');
       setReqClause(false);
       await onReload();
+    } catch (err) {
+      setNewReqError(friendlyDbError(err, 'No se pudo crear el requisito.'));
     } finally {
       setSavingReq(false);
     }
@@ -344,8 +388,16 @@ export function SettingsGpsTab({
                         onClick={() => handleSaveGpsConfig(integ)}
                         disabled={savingGpsId === integ.id}
                       >
-                        <Save className="w-3.5 h-3.5" />
-                        {savingGpsId === integ.id ? 'Guardando...' : 'Guardar Configuración'}
+                        {savedGpsId === integ.id ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Save className="w-3.5 h-3.5" />
+                        )}
+                        {savingGpsId === integ.id
+                          ? 'Guardando...'
+                          : savedGpsId === integ.id
+                            ? 'Guardado'
+                            : 'Guardar Configuración'}
                       </Button>
                     </div>
                   );
@@ -403,10 +455,14 @@ export function SettingsGpsTab({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(PROVIDER_REQUEST_TEMPLATE);
-                    setCopiedPrompt(true);
-                    setTimeout(() => setCopiedPrompt(false), 2000);
+                  onClick={async () => {
+                    const ok = await copyToClipboard(PROVIDER_REQUEST_TEMPLATE);
+                    if (ok) {
+                      setCopiedPrompt(true);
+                      setTimeout(() => setCopiedPrompt(false), 2000);
+                    } else {
+                      setGpsError('No se pudo copiar la plantilla al portapapeles.');
+                    }
                   }}
                   className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[4px] bg-[#e69422] hover:bg-[#f2a93b] text-[#0e151b] font-bold text-xs shrink-0 transition cursor-pointer"
                 >
@@ -422,73 +478,91 @@ export function SettingsGpsTab({
         </div>
       ) : (
         /* Configurable Requirements Matrix — Compact 2-Column Editorial Specification */
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-5">
-          {groupedReqs.map((group) => {
-            const list = requirements
-              .filter((r) => r.entity_type === group.type)
-              .sort((a, b) => a.sort_order - b.sort_order);
+        <div className="space-y-4">
+          {reqError && (
+            <AlertBanner tone="danger" onDismiss={() => setReqError(null)}>
+              {reqError}
+            </AlertBanner>
+          )}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-5">
+            {groupedReqs.map((group) => {
+              const list = requirements
+                .filter((r) => r.entity_type === group.type)
+                .sort((a, b) => a.sort_order - b.sort_order);
 
-            return (
-              <section key={group.type} className="space-y-2.5">
-                <SectionHeader
-                  title={group.title}
-                  meta={`${list.length} reglas`}
-                />
-                <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
-                  {list.map((req) => (
-                    <div
-                      key={req.id}
-                      className={`py-2 px-1 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition ${
-                        !req.is_active ? 'opacity-45' : ''
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-xs text-[var(--pf-ink)]">{req.name}</p>
-                        <div className="flex flex-wrap gap-1.5 mt-1">
-                          {req.applies_to_employment !== 'ALL' && (
-                            <MetaTag>Solo {req.applies_to_employment}</MetaTag>
+              return (
+                <section key={group.type} className="space-y-2.5">
+                  <SectionHeader
+                    title={group.title}
+                    meta={`${list.length} reglas`}
+                  />
+                  <div className="divide-y divide-[var(--pf-border)] border-b border-[var(--pf-border)]">
+                    {list.map((req) => (
+                      <div
+                        key={req.id}
+                        className={`py-2 px-1 flex items-center justify-between gap-3 hover:bg-[var(--pf-surface)] transition ${
+                          !req.is_active ? 'opacity-45' : ''
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-xs text-[var(--pf-ink)]">{req.name}</p>
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {req.applies_to_employment !== 'ALL' && (
+                              <MetaTag>Solo {req.applies_to_employment}</MetaTag>
+                            )}
+                            {req.applies_to_ownership !== 'ALL' && (
+                              <MetaTag>Solo {req.applies_to_ownership}</MetaTag>
+                            )}
+                            {req.requires_senasa_flag && <MetaTag variant="outline">SENASA</MetaTag>}
+                            {req.requires_clause_check && (
+                              <MetaTag variant="outline">Exige Cláusula</MetaTag>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {req.has_expiration && (
+                            <div className="flex items-center gap-1 text-[11px] text-[var(--pf-ink-muted)]">
+                              <span>Aviso</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={365}
+                                value={warningDaysDraft[req.id] ?? String(req.warning_days)}
+                                onChange={(e) =>
+                                  setWarningDaysDraft((prev) => ({
+                                    ...prev,
+                                    [req.id]: e.target.value,
+                                  }))
+                                }
+                                onBlur={() => handleCommitWarningDays(req)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    (e.currentTarget as HTMLInputElement).blur();
+                                  }
+                                }}
+                                className="pf-input w-12 h-7 px-1.5 text-center font-mono-tech font-semibold text-xs"
+                              />
+                              <span className="font-mono-tech">d</span>
+                            </div>
                           )}
-                          {req.applies_to_ownership !== 'ALL' && (
-                            <MetaTag>Solo {req.applies_to_ownership}</MetaTag>
-                          )}
-                          {req.requires_senasa_flag && <MetaTag variant="outline">SENASA</MetaTag>}
-                          {req.requires_clause_check && (
-                            <MetaTag variant="outline">Exige Cláusula</MetaTag>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRequirement(req)}
+                            className="cursor-pointer"
+                          >
+                            <StatusBadge tone={req.is_active ? 'ok' : 'neutral'} showDot={false}>
+                              {req.is_active ? 'Activo' : 'Inactivo'}
+                            </StatusBadge>
+                          </button>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {req.has_expiration && (
-                          <div className="flex items-center gap-1 text-[11px] text-[var(--pf-ink-muted)]">
-                            <span>Aviso</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={120}
-                              defaultValue={req.warning_days}
-                              onBlur={(e) => handleUpdateWarningDays(req, Number(e.target.value))}
-                              className="pf-input w-12 h-7 px-1.5 text-center font-mono-tech font-semibold text-xs"
-                            />
-                            <span className="font-mono-tech">d</span>
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleRequirement(req)}
-                          className="cursor-pointer"
-                        >
-                          <StatusBadge tone={req.is_active ? 'ok' : 'neutral'} showDot={false}>
-                            {req.is_active ? 'Activo' : 'Inactivo'}
-                          </StatusBadge>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -501,6 +575,7 @@ export function SettingsGpsTab({
           onClose={() => setShowNewReq(false)}
         >
           <form onSubmit={handleAddRequirement} className="p-5 space-y-4">
+            {newReqError && <AlertBanner tone="danger">{newReqError}</AlertBanner>}
             <Field label="Nombre del Documento *">
               <TextInput
                 type="text"

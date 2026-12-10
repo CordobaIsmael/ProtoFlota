@@ -17,6 +17,7 @@ import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
   evaluateVehicle,
   formatDateAr,
+  friendlyDbError,
   statusLabel,
 } from '../lib/compliance';
 import { getSignedWorkOrderUrl, removeUnreferencedComplianceFiles, supabase } from '../lib/supabase';
@@ -53,6 +54,7 @@ import {
   SegmentedFilter,
   SelectInput,
   StatusBadge,
+  TextArea,
   TextInput,
   complianceStatusToTone,
 } from './ui';
@@ -172,6 +174,18 @@ export function FleetTab({
       return;
     }
 
+    const parsedYear = year.trim() ? Number(year) : null;
+    if (parsedYear !== null && (!Number.isInteger(parsedYear) || parsedYear < 1950 || parsedYear > 2035)) {
+      setFormError('Ingresá un año válido entre 1950 y 2035.');
+      return;
+    }
+
+    const parsedOdo = odometerKm.trim() ? Number(odometerKm) : 0;
+    if (!Number.isFinite(parsedOdo) || parsedOdo < 0) {
+      setFormError('El kilometraje debe ser mayor o igual a 0.');
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {
@@ -184,11 +198,11 @@ export function FleetTab({
         owner_name: ownership === 'TERCERO' ? ownerName.trim() || null : null,
         brand: brand.trim() || null,
         model: model.trim() || null,
-        year: year ? Number(year) : null,
+        year: parsedYear,
         has_senasa: assetType === 'TRACTOR' ? false : hasSenasa,
         gps_provider: gpsProvider,
         gps_device_id: gpsProvider === 'NINGUNO' ? null : gpsDeviceId.trim() || null,
-        odometer_km: Number(odometerKm) || 0,
+        odometer_km: Math.round(parsedOdo),
         status: vehicleStatus,
         notes: notes.trim() || null,
       };
@@ -212,7 +226,7 @@ export function FleetTab({
       setShowVehicleModal(false);
       await onReload();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Error al guardar la unidad');
+      setFormError(friendlyDbError(err, 'Error al guardar la unidad'));
     } finally {
       setSaving(false);
     }
@@ -259,10 +273,8 @@ export function FleetTab({
       VIGENTE: 4,
     };
     const sortedItems = ev.items.slice().sort((a, b) => itemRank[a.status] - itemRank[b.status]);
-    const blockingItemsCount = ev.items.filter(
-      (i) => i.status === 'VENCIDO' || i.status === 'FALTANTE' || i.status === 'SIN_CLAUSULA'
-    ).length;
-    const expiringItemsCount = ev.items.filter((i) => i.status === 'POR_VENCER').length;
+    const blockingItemsCount = ev.blockingCount;
+    const expiringItemsCount = ev.warningCount;
 
     return (
       <div className="space-y-4">
@@ -581,16 +593,20 @@ export function FleetTab({
   const allEvaluated = vehicles
     .filter((v) => v.status !== 'BAJA')
     .map((v) => ({ vehicle: v, eval: evaluateVehicle(v, requirements, documents) }));
+  const bajaEvaluated = vehicles
+    .filter((v) => v.status === 'BAJA')
+    .map((v) => ({ vehicle: v, eval: evaluateVehicle(v, requirements, documents) }));
 
   const fleetNoAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'NO_APTO').length;
   const fleetWarnCount = allEvaluated.filter((x) => x.eval.aptitude === 'POR_VENCER').length;
   const fleetAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'APTO').length;
 
   const aptRank = { NO_APTO: 0, POR_VENCER: 1, APTO: 2 } as const;
-  const evaluated = allEvaluated
+  const sourceList = statusFilter === 'BAJA' ? bajaEvaluated : allEvaluated;
+  const evaluated = sourceList
     .filter(({ vehicle, eval: ev }) => {
       if (typeFilter !== 'ALL' && vehicle.asset_type !== typeFilter) return false;
-      if (statusFilter !== 'ALL' && ev.aptitude !== statusFilter) return false;
+      if (statusFilter !== 'ALL' && statusFilter !== 'BAJA' && ev.aptitude !== statusFilter) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const hay = `${vehicle.plate} ${vehicle.internal_code ?? ''} ${vehicle.brand ?? ''} ${vehicle.model ?? ''} ${vehicle.gps_provider}`.toLowerCase();
@@ -709,6 +725,8 @@ export function FleetTab({
             <Field label="Año">
               <TextInput
                 type="number"
+                min={1950}
+                max={2035}
                 mono
                 value={year}
                 onChange={(e) => setYear(e.target.value)}
@@ -786,12 +804,22 @@ export function FleetTab({
             <Field label="Kilometraje Actual (km)">
               <TextInput
                 type="number"
+                min={0}
                 mono
                 value={odometerKm}
                 onChange={(e) => setOdometerKm(e.target.value)}
               />
             </Field>
           </div>
+
+          <Field label="Observaciones (opcional)">
+            <TextArea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Ej. Unidad en comodato, observaciones técnicas..."
+            />
+          </Field>
 
           <ModalFooter>
             <Button variant="tertiary" onClick={() => setShowVehicleModal(false)}>
@@ -940,6 +968,9 @@ export function FleetTab({
               { value: 'NO_APTO', label: 'No Aptos' },
               { value: 'POR_VENCER', label: 'Por Vencer' },
               { value: 'APTO', label: 'Aptos' },
+              ...(bajaEvaluated.length > 0
+                ? [{ value: 'BAJA', label: `Baja (${bajaEvaluated.length})` }]
+                : []),
             ]}
           />
         </div>
@@ -978,7 +1009,16 @@ export function FleetTab({
 
           <div className="divide-y divide-[var(--pf-divider)]">
             {evaluated.map(({ vehicle, eval: ev }) => {
-              const nextUrgent = ev.items.find((i) => i.status !== 'VIGENTE');
+              const sevOrder: Record<EvaluatedItem['status'], number> = {
+                VENCIDO: 0,
+                SIN_CLAUSULA: 1,
+                FALTANTE: 2,
+                POR_VENCER: 3,
+                VIGENTE: 4,
+              };
+              const nextUrgent = ev.items
+                .filter((i) => i.requirement.is_mandatory && i.status !== 'VIGENTE')
+                .sort((a, b) => sevOrder[a.status] - sevOrder[b.status])[0];
               const tone = complianceStatusToTone(ev.aptitude);
 
               return (
@@ -1031,7 +1071,13 @@ export function FleetTab({
 
                   <div className="lg:col-span-3 min-w-0 space-y-1.5">
                     {nextUrgent ? (
-                      <p className="text-xs text-[var(--pf-danger)] truncate">
+                      <p
+                        className={`text-xs truncate ${
+                          nextUrgent.status === 'POR_VENCER'
+                            ? 'text-[var(--pf-warn)]'
+                            : 'text-[var(--pf-danger)]'
+                        }`}
+                      >
                         <strong className="font-semibold">{nextUrgent.requirement.name}:</strong>{' '}
                         {nextUrgent.reason}
                       </p>

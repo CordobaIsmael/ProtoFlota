@@ -25,6 +25,7 @@ interface CommandPaletteProps {
   onClose: () => void;
   onSelectVehicle: (id: string) => void;
   onSelectDriver: (id: string) => void;
+  onSelectWorkOrder: (ot: WorkOrder) => void;
   onGoOrders: () => void;
   onGoReports: () => void;
   onOpenPdf: () => void;
@@ -50,6 +51,7 @@ export function CommandPalette({
   onClose,
   onSelectVehicle,
   onSelectDriver,
+  onSelectWorkOrder,
   onGoOrders,
   onGoReports,
   onOpenPdf,
@@ -191,7 +193,7 @@ export function CommandPalette({
         icon: ClipboardList,
         onRun: () => {
           onClose();
-          onGoOrders();
+          onSelectWorkOrder(ot);
         },
       }));
 
@@ -209,6 +211,7 @@ export function CommandPalette({
     onGoReports,
     onSelectVehicle,
     onSelectDriver,
+    onSelectWorkOrder,
     onToggleDark,
   ]);
 
@@ -224,7 +227,7 @@ export function CommandPalette({
         onClose();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setActiveIdx((i) => Math.min(results.length - 1, i + 1));
+        setActiveIdx((i) => Math.min(Math.max(0, results.length - 1), i + 1));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setActiveIdx((i) => Math.max(0, i - 1));

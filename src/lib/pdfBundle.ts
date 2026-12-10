@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { formatDateAr, statusLabel } from './compliance';
+import { formatDateAr, statusLabel, todayLocalIso } from './compliance';
 import { supabase } from './supabase';
 import type { Driver, EvaluatedItem, Vehicle } from '../types/fleet';
 
@@ -393,6 +393,9 @@ export async function generateUnifiedPdfBundle(
       if (isPdf) {
         const arrayBuf = await fileBlob.arrayBuffer();
         const srcPdf = await PDFDocument.load(arrayBuf, { ignoreEncryption: true });
+        if (srcPdf.isEncrypted) {
+          throw new Error('El PDF está protegido o encriptado y no puede unificarse automáticamente');
+        }
         const copiedPages = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
         for (const p of copiedPages) {
           mergedPdf.addPage(p);
@@ -521,7 +524,7 @@ export async function generateUnifiedPdfBundle(
   if (options.semi) {
     nameParts.push(options.semi.plate);
   }
-  const dateTag = new Date().toISOString().slice(0, 10);
+  const dateTag = todayLocalIso();
   const filename = `${nameParts.join('_')}_${dateTag}.pdf`;
 
   return {

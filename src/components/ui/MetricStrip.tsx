@@ -92,7 +92,7 @@ export function MetricCell({
         {value}
         {denominator !== undefined && (
           <span className="text-sm sm:text-base font-normal text-[var(--pf-ink-muted)]">
-            /{denominator}
+            {String(denominator).includes('/') ? ` (${denominator})` : `/${denominator}`}
           </span>
         )}
       </p>

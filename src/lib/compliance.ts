@@ -10,11 +10,57 @@ import type {
   Vehicle,
 } from '../types/fleet';
 
+export function todayLocalIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy fallback (e.g. non-HTTPS local LAN origin)
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function friendlyDbError(err: unknown, fallback = 'Ocurrió un error al guardar los datos.'): string {
+  const msg = err instanceof Error ? err.message : typeof err === 'object' && err && 'message' in err ? String((err as { message: unknown }).message) : '';
+  if (!msg) return fallback;
+  if (msg.includes('vehicles_plate_key')) return 'Ya existe otra unidad registrada con esa patente.';
+  if (msg.includes('drivers_dni_key')) return 'Ya existe otro chofer registrado con ese DNI.';
+  if (msg.includes('ot_providers_name_key')) return 'Ya existe un proveedor registrado con ese nombre.';
+  if (msg.includes('document_requirements_code_key')) return 'Ya existe un requisito con ese código interno. Intentá nuevamente.';
+  if (msg.includes('gps_integrations_https_url_check')) return 'La URL del proveedor GPS no es válida. Debe usar HTTPS y un dominio público válido.';
+  if (msg.includes('work_orders_non_negative_amounts_check')) return 'Los montos y litros deben ser mayores o iguales a 0.';
+  return msg;
+}
+
 export function daysUntilDate(dateStr: string | null): number | null {
   if (!dateStr) return null;
+  const datePart = dateStr.includes('T') ? dateStr.slice(0, 10) : dateStr;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const [y, m, d] = dateStr.split('-').map(Number);
+  const [y, m, d] = datePart.split('-').map(Number);
   if (!y || !m || !d) return null;
   const target = new Date(y, m - 1, d);
   target.setHours(0, 0, 0, 0);
@@ -24,7 +70,8 @@ export function daysUntilDate(dateStr: string | null): number | null {
 
 export function formatDateAr(dateStr: string | null): string {
   if (!dateStr) return 'Sin fecha';
-  const [y, m, d] = dateStr.split('-');
+  const datePart = dateStr.includes('T') ? dateStr.slice(0, 10) : dateStr;
+  const [y, m, d] = datePart.split('-');
   if (!y || !m || !d) return dateStr;
   return `${d}/${m}/${y}`;
 }
@@ -247,6 +294,7 @@ export function evaluateActiveSet(
   } else {
     if (tractor.status !== 'ACTIVO') blockers.push(`Tractor ${tractor.plate} está en ${tractor.status}`);
     tractorEval?.items.forEach((it) => {
+      if (!it.requirement.is_mandatory) return;
       if (it.status === 'FALTANTE' || it.status === 'VENCIDO' || it.status === 'SIN_CLAUSULA') {
         blockers.push(`Tractor ${tractor.plate}: ${it.requirement.name} (${it.reason})`);
       } else if (it.status === 'POR_VENCER') {
@@ -258,6 +306,7 @@ export function evaluateActiveSet(
   if (semi) {
     if (semi.status !== 'ACTIVO') blockers.push(`Semi ${semi.plate} está en ${semi.status}`);
     semiEval?.items.forEach((it) => {
+      if (!it.requirement.is_mandatory) return;
       if (it.status === 'FALTANTE' || it.status === 'VENCIDO' || it.status === 'SIN_CLAUSULA') {
         blockers.push(`Semi ${semi.plate}: ${it.requirement.name} (${it.reason})`);
       } else if (it.status === 'POR_VENCER') {
@@ -273,6 +322,7 @@ export function evaluateActiveSet(
       blockers.push(`Chofer ${driver.full_name} figura como ${driver.onboarding_status}`);
     }
     driverEval?.items.forEach((it) => {
+      if (!it.requirement.is_mandatory) return;
       if (it.status === 'FALTANTE' || it.status === 'VENCIDO' || it.status === 'SIN_CLAUSULA') {
         blockers.push(`Chofer ${driver.full_name}: ${it.requirement.name} (${it.reason})`);
       } else if (it.status === 'POR_VENCER') {
@@ -348,11 +398,13 @@ export function buildDriverWhatsAppMessage(
   includeWarnings = true
 ): { text: string; pendingCount: number } {
   const firstName = driver.full_name.trim().split(' ')[0] || driver.full_name;
-  const blocking = evaluation.items.filter(
+  const companyText = companyLabel(driver.company);
+  const mandatoryItems = evaluation.items.filter((i) => i.requirement.is_mandatory);
+  const blocking = mandatoryItems.filter(
     (i) => i.status === 'FALTANTE' || i.status === 'VENCIDO' || i.status === 'SIN_CLAUSULA'
   );
   const warnings = includeWarnings
-    ? evaluation.items.filter((i) => i.status === 'POR_VENCER')
+    ? mandatoryItems.filter((i) => i.status === 'POR_VENCER')
     : [];
 
   const totalPending = blocking.length + warnings.length;
@@ -367,7 +419,7 @@ export function buildDriverWhatsAppMessage(
   const lines: string[] = [];
   if (driver.onboarding_status === 'EN_ALTA') {
     lines.push(
-      `Hola ${firstName}, para completar tu alta y quedar APTO para salir a ruta con Interprovincial necesitamos que nos envíes/acerques a Administración:`
+      `Hola ${firstName}, para completar tu alta y quedar APTO para salir a ruta con ${companyText} necesitamos que nos envíes/acerques a Administración:`
     );
   } else {
     lines.push(
@@ -380,7 +432,7 @@ export function buildDriverWhatsAppMessage(
   for (const item of blocking) {
     const extra =
       item.status === 'SIN_CLAUSULA'
-        ? ' — ⚠️ Debe incluir cláusula de no repetición a favor de Interprovincial'
+        ? ` — ⚠️ ${item.requirement.clause_label || `Debe incluir cláusula de no repetición a favor de ${companyText}`}`
         : item.status === 'VENCIDO'
           ? ` — ❌ ${item.reason}`
           : ' — ❌ Falta presentar';

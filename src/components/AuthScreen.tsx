@@ -48,8 +48,8 @@ export function AuthScreen() {
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[var(--pf-canvas)] text-[var(--pf-ink)]">
-      {/* Left Architectural Brand Column */}
-      <div className="lg:col-span-7 bg-[#0e151b] pf-tech-grid text-[#edf1f5] flex flex-col justify-between p-6 sm:p-10 lg:p-14 border-b lg:border-b-0 lg:border-r border-[#212e3b]">
+      {/* Left Architectural Brand Column (Below form on mobile so login is immediately above the fold) */}
+      <div className="order-2 lg:order-1 lg:col-span-7 bg-[#0e151b] pf-tech-grid text-[#edf1f5] flex flex-col justify-between p-6 sm:p-10 lg:p-14 border-t lg:border-t-0 lg:border-r border-[#212e3b]">
         <div className="flex items-center justify-between gap-4 border-b border-[#212e3b] pb-5">
           <div className="flex items-center gap-3">
             <BrandMark size={34} />
@@ -69,9 +69,9 @@ export function AuthScreen() {
         </div>
 
         <div className="my-10 lg:my-0 max-w-xl space-y-6">
-          <p className="inline-flex items-center gap-2 font-mono-tech text-[11px] uppercase tracking-[0.16em] text-[#e69422]">
-            <span className="w-3 h-[2px] bg-[#e69422]" />
-            Despacho · Cumplimiento · Mantenimiento
+          <p className="inline-flex items-start gap-2 font-mono-tech text-[11px] uppercase tracking-[0.16em] text-[#e69422] leading-snug">
+            <span className="w-3 h-[2px] bg-[#e69422] shrink-0 mt-[6px]" />
+            <span>Despacho · Cumplimiento · Mantenimiento</span>
           </p>
           <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-[-0.03em] leading-[1.08] text-white">
             Control operativo y documental para flota de carga pesada.
@@ -113,9 +113,20 @@ export function AuthScreen() {
         </div>
       </div>
 
-      {/* Right Editorial Sign-In Column (Flush on architectural surface, no nested card soup) */}
-      <div className="lg:col-span-5 bg-[var(--pf-surface)] flex flex-col justify-center px-6 py-10 sm:px-12 lg:px-14">
-        <div className="w-full max-w-sm mx-auto space-y-7">
+      {/* Right Editorial Sign-In Column (First on mobile for immediate access) */}
+      <div className="order-1 lg:order-2 lg:col-span-5 bg-[var(--pf-surface)] flex flex-col justify-center px-6 py-8 sm:px-12 lg:px-14">
+        <div className="w-full max-w-sm mx-auto space-y-6 sm:space-y-7">
+          <div className="flex items-center gap-2.5 lg:hidden pb-2">
+            <BrandMark size={30} />
+            <div>
+              <span className="font-semibold text-[15px] tracking-[-0.02em] text-[var(--pf-ink)] block leading-none">
+                ProtoFlota
+              </span>
+              <span className="font-mono-tech text-[11px] tracking-[0.06em] text-[var(--pf-brand)] block mt-0.5">
+                Control Operativo de Flota
+              </span>
+            </div>
+          </div>
           <div className="space-y-2 border-b border-[var(--pf-divider)] pb-5">
             <p className="pf-eyebrow">
               {mode === 'login' ? 'Autenticación de Operador' : 'Recuperación de Credenciales'}

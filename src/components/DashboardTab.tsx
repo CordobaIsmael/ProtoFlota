@@ -12,9 +12,11 @@ import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
   buildDriverWhatsAppMessage,
   cleanWhatsAppPhone,
+  copyToClipboard,
   evaluateActiveSet,
   evaluateDriver,
   evaluateVehicle,
+  friendlyDbError,
   getWhatsAppUrl,
   statusLabel,
 } from '../lib/compliance';
@@ -49,9 +51,12 @@ import {
 interface DashboardTabProps {
   vehicles: Vehicle[];
   drivers: Driver[];
+  allVehicles: Vehicle[];
+  allDrivers: Driver[];
   activeSets: ActiveSet[];
   requirements: DocumentRequirement[];
   documents: ComplianceDocument[];
+  userId: string;
   onNavigateVehicle: (vehicleId: string) => void;
   onNavigateDriver: (driverId: string) => void;
   onJumpTab: (tab: 'fleet' | 'drivers', filter?: string) => void;
@@ -62,9 +67,12 @@ interface DashboardTabProps {
 export function DashboardTab({
   vehicles,
   drivers,
+  allVehicles,
+  allDrivers,
   activeSets,
   requirements,
   documents,
+  userId,
   onNavigateVehicle,
   onNavigateDriver,
   onJumpTab,
@@ -76,6 +84,7 @@ export function DashboardTab({
   const [radarFilter, setRadarFilter] = useState<'ALL' | 'BLOCKING' | 'WARNING'>('ALL');
   const [pendingEndSet, setPendingEndSet] = useState<{ id: string; name: string } | null>(null);
   const [endingSet, setEndingSet] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // New Active Set modal state
   const [setName, setSetName] = useState('');
@@ -84,12 +93,13 @@ export function DashboardTab({
   const [driverId, setDriverId] = useState('');
   const [scope, setScope] = useState<'LARGA_DISTANCIA' | 'LOCAL'>('LARGA_DISTANCIA');
   const [savingSet, setSavingSet] = useState(false);
+  const [setFormError, setSetFormError] = useState<string | null>(null);
 
   const activeVehicles = vehicles.filter((v) => v.status !== 'BAJA');
   const activeDrivers = drivers.filter((d) => d.onboarding_status !== 'BAJA');
   const currentSets = activeSets.filter((s) => !s.ended_at);
 
-  // Evaluate everything
+  // Evaluate everything (Active Sets use allVehicles/allDrivers so cross-company sets remain accurate under company filters)
   const vehicleEvals = activeVehicles.map((v) => ({
     vehicle: v,
     eval: evaluateVehicle(v, requirements, documents),
@@ -100,7 +110,7 @@ export function DashboardTab({
   }));
   const aptitudeRank = { NO_APTO: 0, POR_VENCER: 1, APTO: 2 } as const;
   const setEvals = currentSets
-    .map((s) => evaluateActiveSet(s, vehicles, drivers, requirements, documents))
+    .map((s) => evaluateActiveSet(s, allVehicles, allDrivers, requirements, documents))
     .sort((a, b) => aptitudeRank[a.overall] - aptitudeRank[b.overall]);
 
   const vehicleEvalMap = new Map(vehicleEvals.map((v) => [v.vehicle.id, v.eval]));
@@ -124,6 +134,7 @@ export function DashboardTab({
 
   for (const { vehicle, eval: ev } of vehicleEvals) {
     for (const item of ev.items) {
+      if (!item.requirement.is_mandatory) continue;
       if (item.status !== 'VIGENTE') {
         urgentAlerts.push({
           id: `v-${vehicle.id}-${item.requirement.id}`,
@@ -142,6 +153,7 @@ export function DashboardTab({
 
   for (const { driver, eval: ev } of driverEvals) {
     for (const item of ev.items) {
+      if (!item.requirement.is_mandatory) continue;
       if (item.status !== 'VIGENTE') {
         urgentAlerts.push({
           id: `d-${driver.id}-${item.requirement.id}`,
@@ -174,6 +186,8 @@ export function DashboardTab({
 
   const blockingCount = urgentAlerts.filter((a) => a.status !== 'POR_VENCER').length;
   const warningCount = urgentAlerts.filter((a) => a.status === 'POR_VENCER').length;
+  const vehicleBlockingCount = vehicleEvals.filter((v) => v.eval.aptitude === 'NO_APTO').length;
+  const vehicleWarningCount = vehicleEvals.filter((v) => v.eval.aptitude === 'POR_VENCER').length;
   const onboardingCount = activeDrivers.filter((d) => d.onboarding_status === 'EN_ALTA').length;
   const aptoVehiclesCount = vehicleEvals.filter((v) => v.eval.aptitude === 'APTO').length;
   const fleetReadinessPct =
@@ -190,11 +204,33 @@ export function DashboardTab({
 
   async function handleCreateSet(e: FormEvent) {
     e.preventDefault();
+    setSetFormError(null);
     if (!tractorId) return;
+
+    const dupTractor = currentSets.find((s) => s.tractor_id === tractorId);
+    if (dupTractor) {
+      setSetFormError(`Esa unidad motriz ya está asignada al conjunto activo "${dupTractor.name}". Desenganchalo primero.`);
+      return;
+    }
+    if (semiId) {
+      const dupSemi = currentSets.find((s) => s.semi_id === semiId);
+      if (dupSemi) {
+        setSetFormError(`Ese semirremolque ya está asignado al conjunto activo "${dupSemi.name}". Desenganchalo primero.`);
+        return;
+      }
+    }
+    if (driverId) {
+      const dupDriver = currentSets.find((s) => s.driver_id === driverId);
+      if (dupDriver) {
+        setSetFormError(`Ese chofer ya está asignado al conjunto activo "${dupDriver.name}". Desenganchalo primero.`);
+        return;
+      }
+    }
+
     setSavingSet(true);
     try {
-      const tractor = vehicles.find((v) => v.id === tractorId);
-      const semi = vehicles.find((v) => v.id === semiId);
+      const tractor = allVehicles.find((v) => v.id === tractorId);
+      const semi = allVehicles.find((v) => v.id === semiId);
       const autoName =
         setName.trim() ||
         `${tractor?.internal_code || tractor?.plate || 'Unidad'}${semi ? ` + ${semi.internal_code || semi.plate}` : ''}`;
@@ -213,6 +249,8 @@ export function DashboardTab({
       setSemiId('');
       setDriverId('');
       await onReload();
+    } catch (err) {
+      setSetFormError(friendlyDbError(err, 'No se pudo crear el conjunto.'));
     } finally {
       setSavingSet(false);
     }
@@ -221,19 +259,42 @@ export function DashboardTab({
   async function confirmEndSet() {
     if (!pendingEndSet) return;
     setEndingSet(true);
+    setActionError(null);
     try {
-      await supabase
+      const { error } = await supabase
         .from('active_sets')
         .update({ ended_at: new Date().toISOString() })
         .eq('id', pendingEndSet.id);
+      if (error) throw error;
       setPendingEndSet(null);
       await onReload();
+    } catch (err) {
+      setActionError(friendlyDbError(err, 'No se pudo desenganchar el conjunto.'));
+      setPendingEndSet(null);
     } finally {
       setEndingSet(false);
     }
   }
 
-  function handleCopySetSummary(evalSet: ReturnType<typeof evaluateActiveSet>) {
+  async function handleRadarWhatsApp(driver: Driver) {
+    const ev = driverEvalMap.get(driver.id) ?? evaluateDriver(driver, requirements, documents);
+    const wa = buildDriverWhatsAppMessage(driver, ev);
+    const url = getWhatsAppUrl(driver.phone_whatsapp, wa.text);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    const { error } = await supabase.from('whatsapp_logs').insert({
+      driver_id: driver.id,
+      message_text: wa.text,
+      missing_count: wa.pendingCount,
+      sent_by: userId,
+    });
+    if (error) {
+      setActionError(`Se abrió WhatsApp pero no se pudo registrar el aviso en el historial: ${error.message}`);
+    } else {
+      await onReload();
+    }
+  }
+
+  async function handleCopySetSummary(evalSet: ReturnType<typeof evaluateActiveSet>) {
     const lines = [
       `*CONJUNTO: ${evalSet.set.name}*`,
       `Estado general: ${evalSet.overall === 'APTO' ? '✅ APTO PARA RUTA' : evalSet.overall === 'POR_VENCER' ? '⚠️ APTO CON AVISOS' : '❌ NO APTO'}`,
@@ -251,9 +312,13 @@ export function DashboardTab({
       evalSet.warnings.forEach((w) => lines.push(`• ${w}`));
     }
 
-    navigator.clipboard.writeText(lines.join('\n'));
-    setCopiedId(evalSet.set.id);
-    setTimeout(() => setCopiedId(null), 2000);
+    const ok = await copyToClipboard(lines.join('\n'));
+    if (ok) {
+      setCopiedId(evalSet.set.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } else {
+      setActionError('No se pudo copiar al portapapeles en este navegador.');
+    }
   }
 
   const tractorsAndChasis = activeVehicles.filter((v) => v.asset_type !== 'SEMI');
@@ -273,13 +338,26 @@ export function DashboardTab({
               <span>{activeDrivers.length} CHOF.</span>
               <span>{currentSets.length} CONJ.</span>
             </div>
-            <Button variant="primary" size="md" onClick={() => setShowNewSet(true)}>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                setSetFormError(null);
+                setShowNewSet(true);
+              }}
+            >
               <Plus className="w-3.5 h-3.5" />
               Armar Conjunto
             </Button>
           </>
         }
       />
+
+      {actionError && (
+        <AlertBanner tone="danger" onDismiss={() => setActionError(null)}>
+          {actionError}
+        </AlertBanner>
+      )}
 
       {/* Open-Canvas 4-Column Operational Telemetry Band — contextualized with readiness ratios */}
       <MetricStrip columns={4}>
@@ -292,14 +370,22 @@ export function DashboardTab({
               : 'Sin conjuntos bloqueados hoy'
           }
           tone="danger"
-          onClick={() => onJumpTab('fleet', 'NO_APTO')}
+          onClick={() =>
+            vehicleBlockingCount > 0
+              ? onJumpTab('fleet', 'NO_APTO')
+              : onJumpTab('drivers', 'NO_APTO')
+          }
         />
         <MetricCell
           label="Próximos vencimientos"
           value={warningCount}
           caption="Dentro de ventana de aviso"
           tone="warn"
-          onClick={() => onJumpTab('fleet', 'POR_VENCER')}
+          onClick={() =>
+            vehicleWarningCount > 0
+              ? onJumpTab('fleet', 'POR_VENCER')
+              : setRadarFilter('WARNING')
+          }
         />
         <MetricCell
           label="Choferes en alta"
@@ -611,17 +697,6 @@ export function DashboardTab({
                 const hasDriverPhone = Boolean(
                   alert.driverObj && cleanWhatsAppPhone(alert.driverObj.phone_whatsapp).length >= 10
                 );
-                const waHref =
-                  alert.driverObj && hasDriverPhone
-                    ? getWhatsAppUrl(
-                        alert.driverObj.phone_whatsapp,
-                        buildDriverWhatsAppMessage(
-                          alert.driverObj,
-                          evaluateDriver(alert.driverObj, requirements, documents)
-                        ).text
-                      )
-                    : null;
-
                 const isBlocking = alert.status !== 'POR_VENCER';
 
                 return (
@@ -663,16 +738,14 @@ export function DashboardTab({
                       </p>
                     </button>
 
-                    {waHref ? (
-                      <a
-                        href={waHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                    {alert.driverObj && hasDriverPhone ? (
+                      <IconButton
+                        variant="ok-soft"
+                        onClick={() => handleRadarWhatsApp(alert.driverObj!)}
                         title="Avisar faltantes directo por WhatsApp"
-                        className="w-8 h-8 rounded-[4px] bg-[var(--pf-ok-soft)] text-[var(--pf-ok)] hover:opacity-85 border border-[var(--pf-ok-border)] flex items-center justify-center shrink-0 transition"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                      </a>
+                      </IconButton>
                     ) : alert.entityKind === 'DRIVER' ? (
                       <IconButton
                         variant="warn-soft"
@@ -726,6 +799,7 @@ export function DashboardTab({
           onClose={() => setShowNewSet(false)}
         >
           <form onSubmit={handleCreateSet} className="p-5 space-y-4">
+            {setFormError && <AlertBanner tone="danger">{setFormError}</AlertBanner>}
             <Field label="Nombre del Equipo (opcional)">
               <TextInput
                 type="text"

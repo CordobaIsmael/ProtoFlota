@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
   ExternalLink,
@@ -15,11 +15,7 @@ import {
   evaluateVehicle,
   statusLabel,
 } from '../lib/compliance';
-import {
-  generateUnifiedPdfBundle,
-  type BundleSectionInput,
-  type GeneratedPdfResult,
-} from '../lib/pdfBundle';
+import type { BundleSectionInput, GeneratedPdfResult } from '../lib/pdfBundle';
 import type {
   ActiveSet,
   ComplianceDocument,
@@ -75,13 +71,21 @@ export function PdfBundleModal({
   const [progressText, setProgressText] = useState('');
   const [progressPct, setProgressPct] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [result, setResult] = useState<GeneratedPdfResult | null>(null);
   const [showInlinePreview, setShowInlinePreview] = useState(false);
+  const openedOnlineRef = useRef(false);
 
-  // Clean up object URL on unmount or regenerate
+  // Clean up object URL on unmount or regenerate (delay if user just opened it in a new tab)
   useEffect(() => {
+    const url = result?.url;
     return () => {
-      if (result?.url) URL.revokeObjectURL(result.url);
+      if (!url) return;
+      if (openedOnlineRef.current) {
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } else {
+        URL.revokeObjectURL(url);
+      }
     };
   }, [result]);
 
@@ -179,10 +183,11 @@ export function PdfBundleModal({
 
   // Reset generated result whenever selection changes
   function clearResult() {
-    if (result?.url) URL.revokeObjectURL(result.url);
     setResult(null);
     setShowInlinePreview(false);
     setError(null);
+    setInfoNotice(null);
+    openedOnlineRef.current = false;
   }
 
   function applySetPreset(s: ActiveSet) {
@@ -251,6 +256,7 @@ export function PdfBundleModal({
     setProgressText('Preparando documentos...');
 
     try {
+      const { generateUnifiedPdfBundle } = await import('../lib/pdfBundle');
       const res = await generateUnifiedPdfBundle({
         driver: selectedDriver,
         tractor: selectedTractor,
@@ -283,11 +289,13 @@ export function PdfBundleModal({
 
   function handleOpenOnline() {
     if (!result) return;
+    openedOnlineRef.current = true;
     window.open(result.url, '_blank', 'noopener,noreferrer');
   }
 
   async function handleNativeShare() {
     if (!result) return;
+    setInfoNotice(null);
     const pdfFile = new File([result.blob], result.filename, { type: 'application/pdf' });
     const nav = navigator as Navigator & {
       canShare?: (data?: ShareData) => boolean;
@@ -308,7 +316,7 @@ export function PdfBundleModal({
 
     // Fallback: download file if browser doesn't support native file sharing (e.g. desktop PC)
     handleDownload();
-    setError(
+    setInfoNotice(
       'Tu navegador en esta PC no soporta compartir archivos directo a WhatsApp (funciona directo desde el celular con HTTPS). Ya descargamos el PDF para que lo arrastres a WhatsApp Web.'
     );
   }
@@ -493,6 +501,12 @@ export function PdfBundleModal({
         )}
 
         {error && <AlertBanner tone="danger">{error}</AlertBanner>}
+
+        {infoNotice && (
+          <AlertBanner tone="info" onDismiss={() => setInfoNotice(null)}>
+            {infoNotice}
+          </AlertBanner>
+        )}
 
         {generating && (
           <div className="p-4 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)] space-y-2">

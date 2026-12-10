@@ -20,8 +20,11 @@ import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
   buildDriverWhatsAppMessage,
   cleanWhatsAppPhone,
+  companyLabel,
+  copyToClipboard,
   evaluateDriver,
   formatDateAr,
+  friendlyDbError,
   getWhatsAppUrl,
   statusLabel,
 } from '../lib/compliance';
@@ -159,9 +162,15 @@ export function DriversTab({
   async function handleSaveDriver(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
-    const normalizedPhone = cleanWhatsAppPhone(phoneWhatsapp);
-    if (!normalizedPhone || normalizedPhone.length < 10) {
-      setFormError('Ingresá un número de WhatsApp válido (con código de área, ej. 291 516-1388).');
+    const trimmedPhone = phoneWhatsapp.trim();
+    const normalizedPhone = trimmedPhone ? cleanWhatsAppPhone(trimmedPhone) : '';
+    if (trimmedPhone && normalizedPhone.length < 10) {
+      setFormError('Ingresá un número de WhatsApp válido (con código de área, ej. 291 516-1388) o dejalo vacío.');
+      return;
+    }
+    const cleanDni = dni.replace(/\D/g, '');
+    if (cleanDni.length < 7) {
+      setFormError('Ingresá un DNI válido (solo números, al menos 7 dígitos).');
       return;
     }
     setSaving(true);
@@ -169,9 +178,9 @@ export function DriversTab({
       const payload = {
         company,
         full_name: fullName.trim(),
-        dni: dni.trim().replace(/\./g, ''),
+        dni: cleanDni,
         cuil_cuit: cuilCuit.trim() || null,
-        phone_whatsapp: normalizedPhone,
+        phone_whatsapp: normalizedPhone || null,
         employment_type: employmentType,
         operation_scope: operationScope,
         license_category: licenseCategory.trim() || null,
@@ -198,7 +207,7 @@ export function DriversTab({
       setShowDriverModal(false);
       await onReload();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Error al guardar el chofer');
+      setFormError(friendlyDbError(err, 'Error al guardar el chofer'));
     } finally {
       setSaving(false);
     }
@@ -224,13 +233,17 @@ export function DriversTab({
     const url = getWhatsAppUrl(phoneToUse, text);
     window.open(url, '_blank', 'noopener,noreferrer');
 
-    await supabase.from('whatsapp_logs').insert({
+    const { error } = await supabase.from('whatsapp_logs').insert({
       driver_id: driver.id,
       message_text: text,
       missing_count: pendingCount,
       sent_by: userId,
     });
-    await onReload();
+    if (error) {
+      setActionError(`Se abrió WhatsApp pero no se pudo guardar el registro en el historial: ${error.message}`);
+    } else {
+      await onReload();
+    }
   }
 
   async function handleSaveQuickPhoneAndSend(
@@ -257,16 +270,23 @@ export function DriversTab({
       if (openChatAfter) {
         await handleSendWhatsApp({ ...driver, phone_whatsapp: normalized }, text, pendingCount, normalized);
       }
+    } catch (err) {
+      setQuickPhoneError(friendlyDbError(err, 'No se pudo guardar el número de WhatsApp.'));
     } finally {
       setSavingQuickPhone(false);
     }
   }
 
   async function handlePromoteActive(driver: Driver) {
-    await supabase
+    setActionError(null);
+    const { error } = await supabase
       .from('drivers')
       .update({ onboarding_status: 'ACTIVO' })
       .eq('id', driver.id);
+    if (error) {
+      setActionError(friendlyDbError(error, 'No se pudo cambiar el estado del chofer a ACTIVO.'));
+      return;
+    }
     await onReload();
   }
 
@@ -356,7 +376,7 @@ export function DriversTab({
           </div>
 
           <Field
-            label="Número de WhatsApp *"
+            label="Número de WhatsApp (recomendado)"
             hint={
               cleanWhatsAppPhone(phoneWhatsapp).length >= 10
                 ? `Se abrirá directo en WhatsApp: +${cleanWhatsAppPhone(phoneWhatsapp)}`
@@ -365,7 +385,6 @@ export function DriversTab({
           >
             <TextInput
               type="tel"
-              required
               mono
               value={phoneWhatsapp}
               onChange={(e) => setPhoneWhatsapp(e.target.value)}
@@ -468,9 +487,7 @@ export function DriversTab({
       VIGENTE: 4,
     };
     const sortedItems = ev.items.slice().sort((a, b) => itemRank[a.status] - itemRank[b.status]);
-    const blockingItemsCount = ev.items.filter(
-      (i) => i.status === 'VENCIDO' || i.status === 'FALTANTE' || i.status === 'SIN_CLAUSULA'
-    ).length;
+    const blockingItemsCount = ev.blockingCount;
 
     return (
       <div className="space-y-4">
@@ -512,9 +529,12 @@ export function DriversTab({
         {missingClause && (
           <AlertBanner
             tone="warn"
-            title="Falta Cláusula de No Repetición a favor de Interprovincial"
+            title={
+              missingClause.requirement.clause_label ||
+              `Falta Cláusula de No Repetición a favor de ${companyLabel(selectedDriver.company)}`
+            }
           >
-            El seguro de accidentes personales fue cargado, pero todavía no se verificó la cláusula obligatoria. Hacé clic en el primer ítem del checklist para revisarlo y tildarlo.
+            El seguro fue cargado, pero todavía no se verificó la cláusula obligatoria. Hacé clic en el primer ítem del checklist para revisarlo y tildarlo.
           </AlertBanner>
         )}
 
@@ -607,7 +627,7 @@ export function DriversTab({
                   <div className="px-5 py-2.5 flex items-center justify-between gap-2">
                     <dt className="text-[var(--pf-ink-muted)]">WhatsApp</dt>
                     <dd className="font-mono-tech font-semibold text-[var(--pf-ink)]">
-                      +{selectedDriver.phone_whatsapp}
+                      +{cleanWhatsAppPhone(selectedDriver.phone_whatsapp) || selectedDriver.phone_whatsapp}
                     </dd>
                   </div>
                 )}
@@ -679,10 +699,14 @@ export function DriversTab({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(wa.text);
-                      setCopiedMsg(true);
-                      setTimeout(() => setCopiedMsg(false), 2000);
+                    onClick={async () => {
+                      const ok = await copyToClipboard(wa.text);
+                      if (ok) {
+                        setCopiedMsg(true);
+                        setTimeout(() => setCopiedMsg(false), 2000);
+                      } else {
+                        setActionError('No se pudo copiar el mensaje al portapapeles.');
+                      }
                     }}
                     className="h-9 px-3 rounded-[4px] bg-[#17212b] hover:bg-[#212e3b] border border-[#2d3d4e] text-[#edf1f5] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
@@ -882,15 +906,20 @@ export function DriversTab({
   const allEvaluated = drivers
     .filter((d) => d.onboarding_status !== 'BAJA')
     .map((d) => ({ driver: d, eval: evaluateDriver(d, requirements, documents) }));
+  const bajaEvaluated = drivers
+    .filter((d) => d.onboarding_status === 'BAJA')
+    .map((d) => ({ driver: d, eval: evaluateDriver(d, requirements, documents) }));
 
   const driversEnAltaCount = allEvaluated.filter((x) => x.driver.onboarding_status === 'EN_ALTA').length;
   const driversNoAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'NO_APTO').length;
   const driversAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'APTO').length;
 
-  const evaluated = allEvaluated
+  const sourceDrivers = filter === 'BAJA' ? bajaEvaluated : allEvaluated;
+  const evaluated = sourceDrivers
     .filter(({ driver, eval: ev }) => {
       if (filter === 'EN_ALTA' && driver.onboarding_status !== 'EN_ALTA') return false;
       if (filter === 'ACTIVO' && driver.onboarding_status !== 'ACTIVO') return false;
+      if (filter === 'APTO' && ev.aptitude !== 'APTO') return false;
       if (filter === 'PROPIO' && driver.employment_type !== 'PROPIO') return false;
       if (filter === 'TERCERO' && driver.employment_type !== 'TERCERO') return false;
       if (filter === 'NO_APTO' && ev.aptitude !== 'NO_APTO') return false;
@@ -975,9 +1004,9 @@ export function DriversTab({
 
         <button
           type="button"
-          onClick={() => setFilter(filter === 'ACTIVO' ? 'ALL' : 'ACTIVO')}
+          onClick={() => setFilter(filter === 'APTO' ? 'ALL' : 'APTO')}
           className={`px-4 py-2.5 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
-            filter === 'ACTIVO' ? 'bg-[var(--pf-ok-soft)]' : 'hover:bg-[var(--pf-surface)]'
+            filter === 'APTO' ? 'bg-[var(--pf-ok-soft)]' : 'hover:bg-[var(--pf-surface)]'
           }`}
         >
           <div>
@@ -1013,9 +1042,13 @@ export function DriversTab({
               { value: 'ALL', label: 'Todos' },
               { value: 'EN_ALTA', label: 'En Alta' },
               { value: 'NO_APTO', label: 'No Aptos' },
+              { value: 'APTO', label: 'Aptos' },
               { value: 'ACTIVO', label: 'Activos' },
               { value: 'PROPIO', label: 'Propios (F.931)' },
               { value: 'TERCERO', label: 'Terceros / Mono' },
+              ...(bajaEvaluated.length > 0
+                ? [{ value: 'BAJA', label: `Baja (${bajaEvaluated.length})` }]
+                : []),
             ]}
           />
         </div>

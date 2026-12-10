@@ -1,5 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+
+// Tracks stacked modals so pressing Escape only closes the topmost modal.
+const modalStack: symbol[] = [];
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -40,13 +43,26 @@ export function Modal({
   onClose,
   children,
 }: ModalProps) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
+    const token = Symbol('modal');
+    modalStack.push(token);
+
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && modalStack[modalStack.length - 1] === token) {
+        e.stopPropagation();
+        onCloseRef.current();
+      }
     }
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const idx = modalStack.lastIndexOf(token);
+      if (idx >= 0) modalStack.splice(idx, 1);
+    };
+  }, []);
 
   return (
     <div
