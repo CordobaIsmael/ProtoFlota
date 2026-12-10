@@ -31,7 +31,7 @@ import { ReportsIncidentsTab } from './components/ReportsIncidentsTab';
 import { SettingsGpsTab } from './components/SettingsGpsTab';
 import { WorkOrdersTab } from './components/WorkOrdersTab';
 import { AlertBanner, BrandMark, Button, Field, SidebarNavItem, TextInput } from './components/ui';
-import { supabase } from './lib/supabase';
+import { fetchAllRows, supabase } from './lib/supabase';
 import type {
   ActiveSet,
   CompanyName,
@@ -56,6 +56,8 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileRetryTick, setProfileRetryTick] = useState(0);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -91,7 +93,9 @@ export function App() {
   const [otProviders, setOtProviders] = useState<OtProvider[]>([]);
   const [incidents, setIncidents] = useState<FleetIncident[]>([]);
   const [pendingOtDraft, setPendingOtDraft] = useState<OtDraftFromIncident | null>(null);
+  const [focusOtSearch, setFocusOtSearch] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
   const [pdfModalSelection, setPdfModalSelection] = useState<PdfBundleInitialSelection | null>(null);
   const [bulkEntityType, setBulkEntityType] = useState<EntityType | null>(null);
 
@@ -107,22 +111,36 @@ export function App() {
     }
   }, [darkMode]);
 
+  const isAuthorizedAdmin = Boolean(
+    profile && profile.is_active && (profile.role === 'owner' || profile.role === 'admin')
+  );
+
   // Global keyboard shortcuts: Ctrl/Cmd+K (search) and [ (toggle sidebar like Dosely)
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
+      if (!isAuthorizedAdmin || recoveryMode) return;
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        !target
+          ? false
+          : ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       } else if (
         e.key === '[' &&
-        !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName || '')
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !isEditable
       ) {
         setSidebarCollapsed((v) => !v);
       }
     }
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, []);
+  }, [isAuthorizedAdmin, recoveryMode]);
 
   const clearAllData = useCallback(() => {
     setVehicles([]);
@@ -138,8 +156,10 @@ export function App() {
     setSelectedVehicleId(null);
     setSelectedDriverId(null);
     setPendingOtDraft(null);
+    setFocusOtSearch(null);
     setPdfModalSelection(null);
     setBulkEntityType(null);
+    setDataError(null);
   }, []);
 
   useEffect(() => {
@@ -157,6 +177,7 @@ export function App() {
       }
       if (!nextSession) {
         setProfile(null);
+        setProfileError(null);
         setRecoveryMode(false);
         clearAllData();
       }
@@ -165,26 +186,33 @@ export function App() {
     return () => listener.subscription.unsubscribe();
   }, [clearAllData]);
 
-  const isAuthorizedAdmin = Boolean(
-    profile && profile.is_active && (profile.role === 'owner' || profile.role === 'admin')
-  );
+  const sessionUserId = session?.user?.id ?? null;
 
   useEffect(() => {
     let cancelled = false;
     async function fetchProfile() {
-      if (!session) {
+      if (!sessionUserId) {
         setProfile(null);
+        setProfileError(null);
         setProfileLoading(false);
         return;
       }
-      setProfileLoading(true);
-      const { data } = await supabase
+      // Only show the full-screen loading gate when we don't already have this user's profile.
+      // Otherwise background token refreshes / returning from Google Drive or camera on mobile
+      // would unmount the entire app and wipe open modals and file selections!
+      setProfileLoading((prev) => (profile?.id === sessionUserId ? prev : true));
+      setProfileError(null);
+      const { data, error } = await supabase
         .from('profiles')
         .select('id, email, full_name, role, is_active, created_at')
-        .eq('id', session.user.id)
+        .eq('id', sessionUserId)
         .maybeSingle();
       if (!cancelled) {
-        setProfile((data as Profile | null) ?? null);
+        if (error) {
+          setProfileError('No se pudo verificar tu perfil por un problema de conexión. Reintentá en unos segundos.');
+        } else {
+          setProfile((data as Profile | null) ?? null);
+        }
         setProfileLoading(false);
       }
     }
@@ -192,54 +220,91 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [session]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionUserId, profileRetryTick]);
 
   const loadAllData = useCallback(async () => {
-    if (!session || !isAuthorizedAdmin) return;
+    if (!sessionUserId || !isAuthorizedAdmin) return;
     setLoadingData(true);
+    setDataError(null);
     try {
       const [vRes, dRes, sRes, rRes, docRes, waRes, gpsRes, otRes, provRes, incRes] =
         await Promise.all([
-          supabase.from('vehicles').select('*').order('plate', { ascending: true }),
-          supabase.from('drivers').select('*').order('full_name', { ascending: true }),
-          supabase.from('active_sets').select('*').order('created_at', { ascending: false }),
-          supabase.from('document_requirements').select('*').order('sort_order', { ascending: true }),
-          supabase.from('compliance_documents').select('*'),
-          supabase.from('whatsapp_logs').select('*').order('sent_at', { ascending: false }).limit(100),
+          fetchAllRows<Vehicle>(() =>
+            supabase.from('vehicles').select('*').order('plate', { ascending: true })
+          ),
+          fetchAllRows<Driver>(() =>
+            supabase.from('drivers').select('*').order('full_name', { ascending: true })
+          ),
+          fetchAllRows<ActiveSet>(() =>
+            supabase.from('active_sets').select('*').order('created_at', { ascending: false })
+          ),
+          fetchAllRows<DocumentRequirement>(() =>
+            supabase.from('document_requirements').select('*').order('sort_order', { ascending: true })
+          ),
+          fetchAllRows<ComplianceDocument>(() =>
+            supabase.from('compliance_documents').select('*').order('id', { ascending: true })
+          ),
+          supabase.from('whatsapp_logs').select('*').order('sent_at', { ascending: false }).limit(200),
           supabase.from('gps_integrations').select('*').order('provider', { ascending: true }),
-          supabase
-            .from('work_orders')
-            .select('*')
-            .order('issue_date', { ascending: false })
-            .order('ot_number', { ascending: false }),
-          supabase.from('ot_providers').select('*').order('name', { ascending: true }),
-          supabase
-            .from('fleet_incidents')
-            .select('*')
-            .order('incident_date', { ascending: false })
-            .order('incident_number', { ascending: false }),
+          fetchAllRows<WorkOrder>(() =>
+            supabase
+              .from('work_orders')
+              .select('*')
+              .order('issue_date', { ascending: false })
+              .order('ot_number', { ascending: false })
+          ),
+          fetchAllRows<OtProvider>(() =>
+            supabase.from('ot_providers').select('*').order('name', { ascending: true })
+          ),
+          fetchAllRows<FleetIncident>(() =>
+            supabase
+              .from('fleet_incidents')
+              .select('*')
+              .order('incident_date', { ascending: false })
+              .order('incident_number', { ascending: false })
+          ),
         ]);
 
-      if (vRes.data) setVehicles(vRes.data as Vehicle[]);
-      if (dRes.data) setDrivers(dRes.data as Driver[]);
-      if (sRes.data) setActiveSets(sRes.data as ActiveSet[]);
-      if (rRes.data) setRequirements(rRes.data as DocumentRequirement[]);
-      if (docRes.data) setDocuments(docRes.data as ComplianceDocument[]);
-      if (waRes.data) setWhatsappLogs(waRes.data as WhatsAppLog[]);
-      if (gpsRes.data) setGpsIntegrations(gpsRes.data as GpsIntegration[]);
-      if (otRes.data) setWorkOrders(otRes.data as WorkOrder[]);
-      if (provRes.data) setOtProviders(provRes.data as OtProvider[]);
-      if (incRes.data) setIncidents(incRes.data as FleetIncident[]);
+      const firstErr = [
+        vRes.error,
+        dRes.error,
+        sRes.error,
+        rRes.error,
+        docRes.error,
+        waRes.error,
+        gpsRes.error,
+        otRes.error,
+        provRes.error,
+        incRes.error,
+      ].find(Boolean);
+
+      if (firstErr) {
+        setDataError(`Error al sincronizar datos con la base: ${firstErr.message}`);
+      }
+
+      if (!vRes.error) setVehicles(vRes.data);
+      if (!dRes.error) setDrivers(dRes.data);
+      if (!sRes.error) setActiveSets(sRes.data);
+      if (!rRes.error) setRequirements(rRes.data);
+      if (!docRes.error) setDocuments(docRes.data);
+      if (!waRes.error && waRes.data) setWhatsappLogs(waRes.data as WhatsAppLog[]);
+      if (!gpsRes.error && gpsRes.data) setGpsIntegrations(gpsRes.data as GpsIntegration[]);
+      if (!otRes.error) setWorkOrders(otRes.data);
+      if (!provRes.error) setOtProviders(provRes.data);
+      if (!incRes.error) setIncidents(incRes.data);
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : 'Error de red al cargar los datos.');
     } finally {
       setLoadingData(false);
     }
-  }, [session, isAuthorizedAdmin]);
+  }, [sessionUserId, isAuthorizedAdmin]);
 
   useEffect(() => {
-    if (session && isAuthorizedAdmin) {
+    if (sessionUserId && isAuthorizedAdmin) {
       loadAllData();
     }
-  }, [session, isAuthorizedAdmin, loadAllData]);
+  }, [sessionUserId, isAuthorizedAdmin, loadAllData]);
 
   async function handleUpdateRecoveredPassword(e: FormEvent) {
     e.preventDefault();
@@ -267,7 +332,7 @@ export function App() {
     }
   }
 
-  if (!authReady || (session && profileLoading)) {
+  if (!authReady || (session && profileLoading && profile?.id !== sessionUserId)) {
     return (
       <div className="min-h-screen bg-[#0a0f14] flex items-center justify-center">
         <div className="flex items-center gap-3 px-4 py-2.5 border border-[#212e3b] rounded-[4px] bg-[#0e151b]">
@@ -345,6 +410,45 @@ export function App() {
     );
   }
 
+  if (profileError) {
+    return (
+      <div className="min-h-screen bg-[#0e151b] pf-tech-grid flex items-center justify-center p-4">
+        <div
+          style={{ boxShadow: 'var(--pf-shadow-modal)' }}
+          className="w-full max-w-md bg-[var(--pf-surface)] rounded-[6px] border border-[var(--pf-border)] p-6 space-y-5"
+        >
+          <div className="flex items-start gap-3 border-b border-[var(--pf-divider)] pb-4">
+            <div className="w-10 h-10 rounded-[4px] bg-[var(--pf-danger-soft)] border border-[var(--pf-danger-border)] text-[var(--pf-danger)] flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="pf-eyebrow">Error de Conexión</p>
+              <h2 className="text-base font-bold text-[var(--pf-ink)] mt-0.5">
+                No se pudo validar tu sesión
+              </h2>
+            </div>
+          </div>
+          <p className="text-xs text-[var(--pf-ink-secondary)] leading-relaxed">{profileError}</p>
+          <div className="flex gap-2">
+            <Button
+              variant="primary"
+              size="lg"
+              className="flex-1"
+              onClick={() => setProfileRetryTick((t) => t + 1)}
+            >
+              <RefreshCw className="w-4 h-4" />
+              Reintentar
+            </Button>
+            <Button variant="secondary" size="lg" onClick={() => supabase.auth.signOut()}>
+              <LogOut className="w-4 h-4" />
+              Salir
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthorizedAdmin) {
     return (
       <div className="min-h-screen bg-[#0e151b] pf-tech-grid flex items-center justify-center p-4">
@@ -384,8 +488,13 @@ export function App() {
       ? activeSets
       : activeSets.filter((s) => {
           const trc = vehicles.find((v) => v.id === s.tractor_id);
-          const drv = drivers.find((d) => d.id === s.driver_id);
-          return trc?.company === companyFilter || drv?.company === companyFilter;
+          const smi = s.semi_id ? vehicles.find((v) => v.id === s.semi_id) : undefined;
+          const drv = s.driver_id ? drivers.find((d) => d.id === s.driver_id) : undefined;
+          return (
+            trc?.company === companyFilter ||
+            smi?.company === companyFilter ||
+            drv?.company === companyFilter
+          );
         });
   const filteredOrders =
     companyFilter === 'ALL'
@@ -756,6 +865,23 @@ export function App() {
 
         {/* Workspace Container — Desktop-First Fluid Grid (1366 / 1440 / 1920px) */}
         <main className="flex-1 px-4 sm:px-5 lg:px-6 2xl:px-8 py-4 lg:py-5 pb-24 md:pb-8 max-w-[1780px] w-full mx-auto">
+          {dataError && (
+            <div className="mb-4">
+              <AlertBanner
+                tone="danger"
+                title="Error al cargar datos"
+                onDismiss={() => setDataError(null)}
+                actions={
+                  <Button variant="secondary" size="sm" onClick={loadAllData} disabled={loadingData}>
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
+                    Reintentar sincronización
+                  </Button>
+                }
+              >
+                {dataError}
+              </AlertBanner>
+            </div>
+          )}
           <AnimatePresence mode="wait">
             <motion.div
               key={`${tab}-${companyFilter}`}
@@ -768,14 +894,25 @@ export function App() {
                 <DashboardTab
                   vehicles={filteredVehicles}
                   drivers={filteredDrivers}
+                  allVehicles={vehicles}
+                  allDrivers={drivers}
                   activeSets={filteredSets}
                   requirements={requirements}
                   documents={documents}
+                  userId={session.user.id}
                   onNavigateVehicle={(id) => {
+                    const target = vehicles.find((v) => v.id === id);
+                    if (target && companyFilter !== 'ALL' && target.company !== companyFilter) {
+                      setCompanyFilter('ALL');
+                    }
                     setSelectedVehicleId(id);
                     setTab('fleet');
                   }}
                   onNavigateDriver={(id) => {
+                    const target = drivers.find((d) => d.id === id);
+                    if (target && companyFilter !== 'ALL' && target.company !== companyFilter) {
+                      setCompanyFilter('ALL');
+                    }
                     setSelectedDriverId(id);
                     setTab('drivers');
                   }}
@@ -850,6 +987,8 @@ export function App() {
                   }
                   initialDraft={pendingOtDraft}
                   onConsumeDraft={() => setPendingOtDraft(null)}
+                  initialSearch={focusOtSearch}
+                  onConsumeSearch={() => setFocusOtSearch(null)}
                   onReload={loadAllData}
                 />
               )}
@@ -873,6 +1012,10 @@ export function App() {
                     setTab('orders');
                   }}
                   onNavigateVehicle={(id) => {
+                    const target = vehicles.find((v) => v.id === id);
+                    if (target && companyFilter !== 'ALL' && target.company !== companyFilter) {
+                      setCompanyFilter('ALL');
+                    }
                     setSelectedVehicleId(id);
                     setTab('fleet');
                   }}
@@ -935,12 +1078,27 @@ export function App() {
         workOrders={workOrders}
         onClose={() => setPaletteOpen(false)}
         onSelectVehicle={(id) => {
+          const target = vehicles.find((v) => v.id === id);
+          if (target && companyFilter !== 'ALL' && target.company !== companyFilter) {
+            setCompanyFilter('ALL');
+          }
           setSelectedVehicleId(id);
           setTab('fleet');
         }}
         onSelectDriver={(id) => {
+          const target = drivers.find((d) => d.id === id);
+          if (target && companyFilter !== 'ALL' && target.company !== companyFilter) {
+            setCompanyFilter('ALL');
+          }
           setSelectedDriverId(id);
           setTab('drivers');
+        }}
+        onSelectWorkOrder={(ot) => {
+          if (companyFilter !== 'ALL' && ot.company !== companyFilter) {
+            setCompanyFilter('ALL');
+          }
+          setFocusOtSearch(String(ot.ot_number));
+          setTab('orders');
         }}
         onGoOrders={() => handleNavClick('orders')}
         onGoReports={() => handleNavClick('reports')}

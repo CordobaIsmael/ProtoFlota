@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   CheckSquare,
   FileUp,
@@ -9,7 +9,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { companyLabel } from '../lib/compliance';
-import { supabase, validateUploadFile } from '../lib/supabase';
+import {
+  formatFileSize,
+  prepareUploadFile,
+  removeUnreferencedComplianceFiles,
+  supabase,
+} from '../lib/supabase';
 import type { CompanyName, DocumentRequirement, Driver, EntityType, Vehicle } from '../types/fleet';
 import {
   AlertBanner,
@@ -55,6 +60,9 @@ export function BulkUploadModal({
   const [clauseVerified, setClauseVerified] = useState(false);
   const [notes, setNotes] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [readingFile, setReadingFile] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +107,13 @@ export function BulkUploadModal({
           ) {
             return false;
           }
+          if (
+            activeRequirement.applies_to_scope !== 'ALL' &&
+            d.operation_scope !== 'AMBOS' &&
+            activeRequirement.applies_to_scope !== d.operation_scope
+          ) {
+            return false;
+          }
           return true;
         })
         .map((d) => ({
@@ -116,6 +131,13 @@ export function BulkUploadModal({
         if (
           activeRequirement.applies_to_ownership !== 'ALL' &&
           activeRequirement.applies_to_ownership !== v.ownership
+        ) {
+          return false;
+        }
+        if (
+          activeRequirement.applies_to_scope !== 'ALL' &&
+          v.operation_scope !== 'AMBOS' &&
+          activeRequirement.applies_to_scope !== v.operation_scope
         ) {
           return false;
         }
@@ -166,17 +188,21 @@ export function BulkUploadModal({
     }
   }
 
-  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const picked = e.target.files?.[0];
-    if (!picked) return;
-    const validationError = validateUploadFile(picked, 10);
-    if (validationError) {
-      setError(validationError);
-      e.target.value = '';
-      return;
-    }
+  async function handleFileSelected(picked: File) {
+    setFileError(null);
     setError(null);
-    setFile(picked);
+    setReadingFile(true);
+    try {
+      const prepared = await prepareUploadFile(picked, 10);
+      if (!prepared.ok) {
+        setFile(null);
+        setFileError(prepared.error);
+        return;
+      }
+      setFile(prepared.file);
+    } finally {
+      setReadingFile(false);
+    }
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -198,9 +224,10 @@ export function BulkUploadModal({
     }
 
     setSaving(true);
+    let uploadedPath: string | null = null;
+    let dbWritten = false;
     try {
       // Upload file ONCE into shared bulk folder so all selected entities share the same clean file
-      let uploadedPath: string | null = null;
       let uploadedName: string | null = null;
 
       if (file) {
@@ -209,8 +236,14 @@ export function BulkUploadModal({
         uploadedName = file.name;
         const { error: uploadErr } = await supabase.storage
           .from('documentos')
-          .upload(uploadedPath, file, { upsert: true });
-        if (uploadErr) throw uploadErr;
+          .upload(uploadedPath, file, {
+            upsert: true,
+            contentType: file.type,
+          });
+        if (uploadErr) {
+          uploadedPath = null;
+          throw uploadErr;
+        }
       }
 
       const ids = Array.from(selectedIds);
@@ -242,12 +275,17 @@ export function BulkUploadModal({
 
       // Apply updates and inserts in parallel batches
       const toInsert: Record<string, unknown>[] = [];
-      const updatePromises: PromiseLike<unknown>[] = [];
+      const updatePromises: Array<PromiseLike<{ error: { message: string } | null }>> = [];
+      const replacedOldPaths: string[] = [];
 
       for (const targetId of ids) {
         const prev = existingMap.get(targetId);
         const finalPath = uploadedPath ?? prev?.file_path ?? null;
         const finalName = uploadedName ?? prev?.file_name ?? null;
+
+        if (uploadedPath && prev?.file_path && prev.file_path !== uploadedPath) {
+          replacedOldPaths.push(prev.file_path);
+        }
 
         const basePayload = {
           requirement_id: activeRequirement.id,
@@ -276,10 +314,24 @@ export function BulkUploadModal({
       if (toInsert.length > 0) {
         const { error: insErr } = await supabase.from('compliance_documents').insert(toInsert);
         if (insErr) throw insErr;
+        dbWritten = true;
       }
 
       if (updatePromises.length > 0) {
-        await Promise.all(updatePromises);
+        const updateResults = await Promise.all(updatePromises);
+        const failedUpdates = updateResults.filter((r) => r.error);
+        if (failedUpdates.length < updateResults.length) {
+          dbWritten = true;
+        }
+        if (failedUpdates.length > 0) {
+          throw new Error(
+            `Fallaron ${failedUpdates.length} de ${updateResults.length} actualizaciones: ${failedUpdates[0].error?.message}`
+          );
+        }
+      }
+
+      if (replacedOldPaths.length > 0) {
+        await removeUnreferencedComplianceFiles(replacedOldPaths);
       }
 
       await onSaved();
@@ -289,7 +341,11 @@ export function BulkUploadModal({
         } al mismo tiempo.`
       );
       setFile(null);
+      setFileInputKey((k) => k + 1);
     } catch (err) {
+      if (uploadedPath && !dbWritten) {
+        await supabase.storage.from('documentos').remove([uploadedPath]).catch(() => {});
+      }
       setError(err instanceof Error ? err.message : 'Error al aplicar la carga masiva.');
     } finally {
       setSaving(false);
@@ -483,8 +539,12 @@ export function BulkUploadModal({
 
         <Field label="4. Archivo PDF o Foto (se adjunta a todos los seleccionados)">
           <FileDropzone
-            accept="application/pdf,image/*"
-            onChange={handleFileChange}
+            key={fileInputKey}
+            accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp"
+            onFileSelect={handleFileSelected}
+            loading={readingFile}
+            ready={Boolean(file)}
+            error={fileError}
             icon={
               file ? (
                 <FileUp className="w-4 h-4 text-[var(--pf-ok)]" />
@@ -494,8 +554,13 @@ export function BulkUploadModal({
             }
             title={
               file
-                ? `Archivo listo: ${file.name}`
+                ? `Archivo listo: ${file.name} (${formatFileSize(file.size)})`
                 : 'Tocá para subir el PDF del F.931 o recibo de seguro (máx. 10 MB)'
+            }
+            subtitle={
+              file
+                ? 'Tocá de nuevo para cambiar el archivo'
+                : 'Compatible con Google Drive, cámara y archivos del equipo'
             }
           />
         </Field>
@@ -513,7 +578,7 @@ export function BulkUploadModal({
           <Button variant="tertiary" onClick={onClose}>
             Cerrar
           </Button>
-          <Button type="submit" variant="primary" disabled={saving || selectedIds.size === 0}>
+          <Button type="submit" variant="primary" disabled={saving || readingFile || selectedIds.size === 0}>
             {saving ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -1,9 +1,10 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ExternalLink, ShieldAlert, CheckCircle2, FileText, Trash2 } from 'lucide-react';
 import {
   supabase,
   getSignedDocumentUrl,
-  validateUploadFile,
+  prepareUploadFile,
+  formatFileSize,
   removeUnreferencedComplianceFiles,
 } from '../lib/supabase';
 import type { ComplianceDocument, DocStatus, DocumentRequirement } from '../types/fleet';
@@ -47,6 +48,8 @@ export function DocumentModal({
   const [documentNumber, setDocumentNumber] = useState(existingDoc?.document_number ?? '');
   const [notes, setNotes] = useState(existingDoc?.notes ?? '');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [readingFile, setReadingFile] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
   const filePath = existingDoc?.file_path ?? null;
   const fileName = existingDoc?.file_name ?? null;
   const [saving, setSaving] = useState(false);
@@ -88,17 +91,21 @@ export function DocumentModal({
     RECHAZADO: 'Bloquea la aptitud indicando que el comprobante anterior debe rehacerse.',
   };
 
-  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const validationError = validateUploadFile(file, 10);
-    if (validationError) {
-      setError(validationError);
-      e.target.value = '';
-      return;
-    }
+  async function handleFileSelected(file: File) {
+    setFileError(null);
     setError(null);
-    setSelectedFile(file);
+    setReadingFile(true);
+    try {
+      const prepared = await prepareUploadFile(file, 10);
+      if (!prepared.ok) {
+        setSelectedFile(null);
+        setFileError(prepared.error);
+        return;
+      }
+      setSelectedFile(prepared.file);
+    } finally {
+      setReadingFile(false);
+    }
   }
 
   async function handleOpenExisting() {
@@ -123,6 +130,7 @@ export function DocumentModal({
     }
 
     setSaving(true);
+    let newlyUploadedPath: string | null = null;
     try {
       let finalPath = filePath;
       let finalName = fileName;
@@ -132,8 +140,12 @@ export function DocumentModal({
         const uploadPath = `${ownerType}s/${ownerId}/${requirement.code}_${Date.now()}_${safeName}`;
         const { error: uploadError } = await supabase.storage
           .from('documentos')
-          .upload(uploadPath, selectedFile, { upsert: true });
+          .upload(uploadPath, selectedFile, {
+            upsert: true,
+            contentType: selectedFile.type,
+          });
         if (uploadError) throw uploadError;
+        newlyUploadedPath = uploadPath;
         finalPath = uploadPath;
         finalName = selectedFile.name;
       }
@@ -172,6 +184,9 @@ export function DocumentModal({
       await onSaved();
       onClose();
     } catch (err) {
+      if (newlyUploadedPath) {
+        await supabase.storage.from('documentos').remove([newlyUploadedPath]).catch(() => {});
+      }
       setError(err instanceof Error ? err.message : 'Error al guardar el documento');
     } finally {
       setSaving(false);
@@ -332,12 +347,20 @@ export function DocumentModal({
           )}
 
           <FileDropzone
-            accept="image/*,application/pdf"
-            onChange={handleFileChange}
+            accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp"
+            onFileSelect={handleFileSelected}
+            loading={readingFile}
+            ready={Boolean(selectedFile)}
+            error={fileError}
             title={
               selectedFile
-                ? `Listo para subir: ${selectedFile.name}`
+                ? `Listo para subir: ${selectedFile.name} (${formatFileSize(selectedFile.size)})`
                 : 'Tocá para sacar foto o elegir PDF / imagen (máx. 10 MB)'
+            }
+            subtitle={
+              selectedFile
+                ? 'Tocá de nuevo para cambiar el archivo o apretá Guardar documento'
+                : 'Compatible con Google Drive, cámara y archivos del equipo'
             }
           />
         </Field>
@@ -370,8 +393,8 @@ export function DocumentModal({
           <Button variant="tertiary" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? 'Guardando...' : 'Guardar documento'}
+          <Button type="submit" variant="primary" disabled={saving || readingFile}>
+            {saving ? 'Guardando...' : readingFile ? 'Leyendo archivo...' : 'Guardar documento'}
           </Button>
         </ModalFooter>
       </form>

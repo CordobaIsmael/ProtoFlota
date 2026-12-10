@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   BarChart3,
   Camera,
@@ -13,9 +13,9 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { companyLabel, formatDateAr } from '../lib/compliance';
+import { companyLabel, formatDateAr, friendlyDbError, todayLocalIso } from '../lib/compliance';
 import { downloadExcelCsv } from '../lib/csvExport';
-import { getSignedIncidentUrl, supabase, validateUploadFile } from '../lib/supabase';
+import { formatFileSize, getSignedIncidentUrl, prepareUploadFile, supabase } from '../lib/supabase';
 import type {
   ActiveSet,
   CompanyName,
@@ -130,19 +130,21 @@ export function ReportsIncidentsTab({
   onReload,
 }: ReportsIncidentsTabProps) {
   const [subTab, setSubTab] = useState<'incidents' | 'analytics'>('incidents');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | IncidentStatus | 'CRITICO'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ABIERTOS' | IncidentStatus | 'CRITICO'>('ALL');
   const [search, setSearch] = useState('');
   const [hoveredIncMonth, setHoveredIncMonth] = useState<string | null>(null);
   const [hoveredSpendMonth, setHoveredSpendMonth] = useState<string | null>(null);
 
-  // Signed thumbnail URLs for incident photos
+  // Signed thumbnail URLs keyed by photo_path so replacing a photo always refreshes thumbnail
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const failedPhotoPathsRef = useRef<Set<string>>(new Set());
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Report / Edit Incident Modal
   const [showModal, setShowModal] = useState(false);
   const [editingInc, setEditingInc] = useState<FleetIncident | null>(null);
   const [company, setCompany] = useState<CompanyName>(defaultCompany);
-  const [incidentDate, setIncidentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [incidentDate, setIncidentDate] = useState(() => todayLocalIso());
   const [dueDate, setDueDate] = useState('');
   const [vehicleId, setVehicleId] = useState('');
   const [customPlate, setCustomPlate] = useState('');
@@ -158,6 +160,8 @@ export function ReportsIncidentsTab({
   const [estimatedCost, setEstimatedCost] = useState('');
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDeleteInc, setConfirmDeleteInc] = useState<FleetIncident | null>(null);
@@ -183,25 +187,38 @@ export function ReportsIncidentsTab({
   );
   const currentSets = useMemo(() => activeSets.filter((s) => !s.ended_at), [activeSets]);
 
-  // Load signed URLs for incident photos
+  // Load signed URLs for incident photos (keyed by photo_path)
   useEffect(() => {
     let cancelled = false;
     async function loadThumbs() {
-      const toFetch = incidents.filter((inc) => inc.photo_path && !photoUrls[inc.id]);
-      if (toFetch.length === 0) return;
+      const neededPaths = Array.from(
+        new Set(
+          incidents
+            .map((inc) => inc.photo_path)
+            .filter((p): p is string => Boolean(p))
+            .filter((p) => !photoUrls[p] && !failedPhotoPathsRef.current.has(p))
+        )
+      );
+      if (neededPaths.length === 0) return;
       const entries = await Promise.all(
-        toFetch.slice(0, 30).map(async (inc) => {
-          const url = await getSignedIncidentUrl(inc.photo_path!);
-          return [inc.id, url] as const;
+        neededPaths.slice(0, 30).map(async (path) => {
+          const url = await getSignedIncidentUrl(path);
+          return [path, url] as const;
         })
       );
       if (cancelled) return;
       setPhotoUrls((prev) => {
+        let changed = false;
         const next = { ...prev };
-        for (const [id, url] of entries) {
-          if (url) next[id] = url;
+        for (const [path, url] of entries) {
+          if (url) {
+            next[path] = url;
+            changed = true;
+          } else {
+            failedPhotoPathsRef.current.add(path);
+          }
         }
-        return next;
+        return changed ? next : prev;
       });
     }
     loadThumbs();
@@ -258,7 +275,7 @@ export function ReportsIncidentsTab({
     const byCategory: Record<string, { category: string; spent: number; otCount: number }> = {};
 
     for (const ot of validOts) {
-      const amount = Number(ot.final_amount || 0);
+      const amount = ot.status === 'FACTURADA' ? Number(ot.final_amount || 0) : 0;
       const isFuel = ot.ot_type === 'GASOIL' || ot.category === 'COMBUSTIBLE';
 
       if (ot.status === 'EMITIDA' || ot.status === 'EN_CURSO') pendingInvoice++;
@@ -344,7 +361,7 @@ export function ReportsIncidentsTab({
   function openNewIncident() {
     setEditingInc(null);
     setCompany(defaultCompany);
-    setIncidentDate(new Date().toISOString().slice(0, 10));
+    setIncidentDate(todayLocalIso());
     setDueDate('');
     setVehicleId('');
     setCustomPlate('');
@@ -360,6 +377,8 @@ export function ReportsIncidentsTab({
     setEstimatedCost('');
     setResolutionNotes('');
     setPhotoFile(null);
+    setPhotoError(null);
+    setReadingPhoto(false);
     setFormError(null);
     setShowModal(true);
   }
@@ -377,14 +396,35 @@ export function ReportsIncidentsTab({
     setSeverity(inc.severity);
     setTitle(inc.title);
     setDescription(inc.description ?? '');
-    setOdometerKm(inc.odometer_km ? String(inc.odometer_km) : '');
+    setOdometerKm(inc.odometer_km !== null && inc.odometer_km !== undefined ? String(inc.odometer_km) : '');
     setReportedBy(inc.reported_by);
     setStatus(inc.status);
-    setEstimatedCost(inc.estimated_cost ? String(inc.estimated_cost) : '');
+    setEstimatedCost(
+      inc.estimated_cost !== null && inc.estimated_cost !== undefined ? String(inc.estimated_cost) : ''
+    );
     setResolutionNotes(inc.resolution_notes ?? '');
     setPhotoFile(null);
+    setPhotoError(null);
+    setReadingPhoto(false);
     setFormError(null);
     setShowModal(true);
+  }
+
+  async function handlePhotoSelected(picked: File) {
+    setPhotoError(null);
+    setFormError(null);
+    setReadingPhoto(true);
+    try {
+      const prepared = await prepareUploadFile(picked, 10);
+      if (!prepared.ok) {
+        setPhotoFile(null);
+        setPhotoError(prepared.error);
+        return;
+      }
+      setPhotoFile(prepared.file);
+    } finally {
+      setReadingPhoto(false);
+    }
   }
 
   function handlePickVehicle(vId: string) {
@@ -416,7 +456,19 @@ export function ReportsIncidentsTab({
       return;
     }
 
+    const parsedOdo = odometerKm.trim() !== '' ? Number(odometerKm) : null;
+    if (parsedOdo !== null && (!Number.isFinite(parsedOdo) || parsedOdo < 0)) {
+      setFormError('El odómetro debe ser un número mayor o igual a 0.');
+      return;
+    }
+    const parsedEstCost = estimatedCost.trim() !== '' ? Number(estimatedCost) : null;
+    if (parsedEstCost !== null && (!Number.isFinite(parsedEstCost) || parsedEstCost < 0)) {
+      setFormError('El costo estimado debe ser mayor o igual a 0.');
+      return;
+    }
+
     setSaving(true);
+    let newlyUploadedPhotoPath: string | null = null;
     try {
       const oldPhotoPath = editingInc?.photo_path ?? null;
       let photoPath = oldPhotoPath;
@@ -429,8 +481,12 @@ export function ReportsIncidentsTab({
         photoName = photoFile.name;
         const { error: upErr } = await supabase.storage
           .from('incidentes')
-          .upload(photoPath, photoFile, { upsert: true });
+          .upload(photoPath, photoFile, {
+            upsert: true,
+            contentType: photoFile.type,
+          });
         if (upErr) throw upErr;
+        newlyUploadedPhotoPath = photoPath;
       }
 
       const semiVeh = allVehicles.find((v) => v.id === semiId);
@@ -450,14 +506,15 @@ export function ReportsIncidentsTab({
         severity,
         title: title.trim(),
         description: description.trim() || null,
-        odometer_km: odometerKm ? Number(odometerKm) : null,
+        odometer_km: parsedOdo !== null ? Math.round(parsedOdo) : null,
         reported_by: reportedBy.trim() || userLabel,
         status,
-        estimated_cost: estimatedCost ? Number(estimatedCost) : null,
+        estimated_cost: parsedEstCost,
         photo_path: photoPath,
         photo_name: photoName,
         resolution_notes: resolutionNotes.trim() || null,
-        resolved_at: status === 'RESUELTO' ? new Date().toISOString() : null,
+        resolved_at:
+          status === 'RESUELTO' ? (editingInc?.resolved_at ?? new Date().toISOString()) : null,
         created_by: editingInc ? editingInc.created_by : userId,
       };
 
@@ -478,7 +535,10 @@ export function ReportsIncidentsTab({
       setShowModal(false);
       await onReload();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Error guardando el incidente');
+      if (newlyUploadedPhotoPath) {
+        await supabase.storage.from('incidentes').remove([newlyUploadedPhotoPath]).catch(() => {});
+      }
+      setFormError(friendlyDbError(err, 'Error guardando el incidente'));
     } finally {
       setSaving(false);
     }
@@ -487,11 +547,22 @@ export function ReportsIncidentsTab({
   async function handleConfirmDeleteIncident() {
     if (!confirmDeleteInc) return;
     setDeletingInc(true);
+    setActionError(null);
     try {
-      if (confirmDeleteInc.photo_path) {
-        await supabase.storage.from('incidentes').remove([confirmDeleteInc.photo_path]);
+      const oldPhoto = confirmDeleteInc.photo_path;
+      // Delete DB row FIRST so photo is not lost if DB delete fails
+      const { error } = await supabase
+        .from('fleet_incidents')
+        .delete()
+        .eq('id', confirmDeleteInc.id);
+      if (error) {
+        setActionError(`No se pudo eliminar el incidente: ${error.message}`);
+        setConfirmDeleteInc(null);
+        return;
       }
-      await supabase.from('fleet_incidents').delete().eq('id', confirmDeleteInc.id);
+      if (oldPhoto) {
+        await supabase.storage.from('incidentes').remove([oldPhoto]);
+      }
       setConfirmDeleteInc(null);
       await onReload();
     } finally {
@@ -561,7 +632,7 @@ export function ReportsIncidentsTab({
     });
 
     downloadExcelCsv(
-      `ProtoFlota_Incidentes_${new Date().toISOString().slice(0, 10)}.csv`,
+      `ProtoFlota_Incidentes_${todayLocalIso()}.csv`,
       headers,
       rows
     );
@@ -603,7 +674,7 @@ export function ReportsIncidentsTab({
     ]);
 
     downloadExcelCsv(
-      `ProtoFlota_Reporte_OTs_Gastos_${new Date().toISOString().slice(0, 10)}.csv`,
+      `ProtoFlota_Reporte_OTs_Gastos_${todayLocalIso()}.csv`,
       headers,
       rows
     );
@@ -611,8 +682,21 @@ export function ReportsIncidentsTab({
 
   const filteredIncidents = useMemo(() => {
     return incidents.filter((inc) => {
-      if (statusFilter === 'CRITICO' && inc.severity !== 'CRITICO') return false;
-      if (statusFilter !== 'ALL' && statusFilter !== 'CRITICO' && inc.status !== statusFilter) {
+      if (statusFilter === 'ABIERTOS' && inc.status !== 'PENDIENTE' && inc.status !== 'EN_TALLER') {
+        return false;
+      }
+      if (
+        statusFilter === 'CRITICO' &&
+        !(inc.severity === 'CRITICO' && (inc.status === 'PENDIENTE' || inc.status === 'EN_TALLER'))
+      ) {
+        return false;
+      }
+      if (
+        statusFilter !== 'ALL' &&
+        statusFilter !== 'ABIERTOS' &&
+        statusFilter !== 'CRITICO' &&
+        inc.status !== statusFilter
+      ) {
         return false;
       }
       if (search.trim()) {
@@ -689,15 +773,20 @@ export function ReportsIncidentsTab({
 
       {subTab === 'incidents' ? (
         <div className="space-y-4">
+          {actionError && (
+            <AlertBanner tone="danger" onDismiss={() => setActionError(null)}>
+              {actionError}
+            </AlertBanner>
+          )}
           {/* Paired Compact Telemetry Band: KPIs (3 cols) + 12-Month Bar Chart (9 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
             <div className="lg:col-span-3 bg-[var(--pf-surface)] border border-[var(--pf-border)] grid grid-cols-3 lg:grid-cols-1 divide-x lg:divide-x-0 lg:divide-y divide-[var(--pf-divider)]">
               <button
                 type="button"
-                onClick={() => setStatusFilter(statusFilter === 'PENDIENTE' ? 'ALL' : 'PENDIENTE')}
-                title="Filtrar incidentes pendientes"
+                onClick={() => setStatusFilter(statusFilter === 'ABIERTOS' ? 'ALL' : 'ABIERTOS')}
+                title="Filtrar incidentes abiertos (pendientes y en taller)"
                 className={`text-left px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1 hover:bg-[var(--pf-surface-hover)] transition cursor-pointer ${
-                  statusFilter === 'PENDIENTE' ? 'bg-[var(--pf-warn-soft)]' : ''
+                  statusFilter === 'ABIERTOS' ? 'bg-[var(--pf-warn-soft)]' : ''
                 }`}
               >
                 <span className="text-xs font-medium text-[var(--pf-ink-secondary)]">Abiertos</span>
@@ -816,10 +905,14 @@ export function ReportsIncidentsTab({
                 onChange={setStatusFilter}
                 options={[
                   { value: 'ALL', label: 'Todos' },
+                  { value: 'ABIERTOS', label: 'Abiertos' },
                   { value: 'PENDIENTE', label: 'Pendientes' },
                   { value: 'EN_TALLER', label: 'En Taller' },
                   { value: 'CRITICO', label: 'Críticos' },
                   { value: 'RESUELTO', label: 'Resueltos' },
+                  ...(incidents.some((i) => i.status === 'DESCARTADO')
+                    ? [{ value: 'DESCARTADO' as const, label: 'Descartados' }]
+                    : []),
                 ]}
               />
             </div>
@@ -868,7 +961,7 @@ export function ReportsIncidentsTab({
               <div className="divide-y divide-[var(--pf-divider)]">
                 {filteredIncidents.map((inc) => {
                   const linkedOt = inc.work_order_id ? otMap.get(inc.work_order_id) : null;
-                  const thumbUrl = photoUrls[inc.id];
+                  const thumbUrl = inc.photo_path ? photoUrls[inc.photo_path] : undefined;
                   const isImage =
                     inc.photo_name && !inc.photo_name.toLowerCase().endsWith('.pdf');
                   const sevText =
@@ -960,8 +1053,9 @@ export function ReportsIncidentsTab({
                           <button
                             type="button"
                             onClick={async () => {
-                              const url = thumbUrl || (await getSignedIncidentUrl(inc.photo_path!));
+                              const url = await getSignedIncidentUrl(inc.photo_path!);
                               if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                              else setActionError('No se pudo abrir la foto del incidente.');
                             }}
                             className="w-12 h-9 rounded-[4px] border border-[var(--pf-border-strong)] overflow-hidden bg-[var(--pf-inset)] flex items-center justify-center hover:border-[var(--pf-ink)] transition cursor-pointer shrink-0"
                             title="Ver imagen adjunta"
@@ -1386,7 +1480,7 @@ export function ReportsIncidentsTab({
               </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               <Field label="Chofer">
                 <SelectInput value={driverId} onChange={(e) => setDriverId(e.target.value)}>
                   <option value="">— Sin chofer —</option>
@@ -1397,13 +1491,24 @@ export function ReportsIncidentsTab({
                   ))}
                 </SelectInput>
               </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
               <Field label="Odómetro (km)">
                 <TextInput
                   type="number"
+                  min={0}
                   mono
                   value={odometerKm}
                   onChange={(e) => setOdometerKm(e.target.value)}
                   placeholder="Ej. 342500"
+                />
+              </Field>
+              <Field label="Reportado por">
+                <TextInput
+                  type="text"
+                  value={reportedBy}
+                  onChange={(e) => setReportedBy(e.target.value)}
+                  placeholder="Nombre de quien reporta"
                 />
               </Field>
             </div>
@@ -1419,51 +1524,52 @@ export function ReportsIncidentsTab({
 
             <Field label="Foto del Incidente / Acta (desde celular o PC)">
               <FileDropzone
-                accept="image/*,application/pdf"
+                accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp"
+                loading={readingPhoto}
+                ready={Boolean(photoFile)}
+                error={photoError}
                 title={
                   photoFile
-                    ? `Foto lista: ${photoFile.name}`
+                    ? `Archivo listo: ${photoFile.name} (${formatFileSize(photoFile.size)})`
                     : editingInc?.photo_name
                       ? `Reemplazar (${editingInc.photo_name})`
                       : 'Tocá para subir foto del daño o PDF'
                 }
-                onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                  const picked = e.target.files?.[0] ?? null;
-                  if (!picked) {
-                    setPhotoFile(null);
-                    return;
-                  }
-                  const validationError = validateUploadFile(picked, 10);
-                  if (validationError) {
-                    setFormError(validationError);
-                    e.target.value = '';
-                    return;
-                  }
-                  setFormError(null);
-                  setPhotoFile(picked);
-                }}
+                subtitle="Compatible con Google Drive, cámara y archivos del equipo"
+                onFileSelect={handlePhotoSelected}
               />
             </Field>
 
             {editingInc && (
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Estado">
-                  <SelectInput
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as IncidentStatus)}
-                  >
-                    <option value="PENDIENTE">Pendiente</option>
-                    <option value="EN_TALLER">En Taller</option>
-                    <option value="RESUELTO">Resuelto</option>
-                    <option value="DESCARTADO">Descartado</option>
-                  </SelectInput>
-                </Field>
-                <Field label="Costo Estimado ($)">
-                  <TextInput
-                    type="number"
-                    mono
-                    value={estimatedCost}
-                    onChange={(e) => setEstimatedCost(e.target.value)}
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Estado">
+                    <SelectInput
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as IncidentStatus)}
+                    >
+                      <option value="PENDIENTE">Pendiente</option>
+                      <option value="EN_TALLER">En Taller</option>
+                      <option value="RESUELTO">Resuelto</option>
+                      <option value="DESCARTADO">Descartado</option>
+                    </SelectInput>
+                  </Field>
+                  <Field label="Costo Estimado ($)">
+                    <TextInput
+                      type="number"
+                      min={0}
+                      mono
+                      value={estimatedCost}
+                      onChange={(e) => setEstimatedCost(e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <Field label="Notas de Resolución (opcional)">
+                  <TextArea
+                    rows={2}
+                    value={resolutionNotes}
+                    onChange={(e) => setResolutionNotes(e.target.value)}
+                    placeholder="Ej. Reparado en Taller Sur, se cambió manguera..."
                   />
                 </Field>
               </div>
@@ -1473,12 +1579,14 @@ export function ReportsIncidentsTab({
               <Button variant="tertiary" onClick={() => setShowModal(false)}>
                 Cancelar
               </Button>
-              <Button type="submit" variant="primary" disabled={saving}>
+              <Button type="submit" variant="primary" disabled={saving || readingPhoto}>
                 {saving ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     Guardando...
                   </>
+                ) : readingPhoto ? (
+                  'Leyendo archivo...'
                 ) : (
                   'Guardar Incidente'
                 )}

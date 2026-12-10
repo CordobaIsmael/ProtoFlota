@@ -1,11 +1,13 @@
-import type {
-  ChangeEvent,
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
+import {
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from 'react';
-import { Search, Upload, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Search, Upload, X } from 'lucide-react';
 
 export function Field({
   label,
@@ -105,27 +107,109 @@ export function SearchInput({
 export function FileDropzone({
   accept,
   onChange,
+  onFileSelect,
   title,
   subtitle,
   icon,
+  loading = false,
+  ready = false,
+  error = null,
 }: {
   accept: string;
-  onChange: (e: ChangeEvent<HTMLInputElement>) => void;
+  onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
+  onFileSelect?: (file: File) => void;
   title: string;
   subtitle?: string;
   icon?: ReactNode;
+  loading?: boolean;
+  ready?: boolean;
+  error?: string | null;
 }) {
+  const [dragging, setDragging] = useState(false);
+
+  function handleInputChange(e: ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0];
+    if (onFileSelect && picked) {
+      onFileSelect(picked);
+    }
+    onChange?.(e);
+  }
+
+  function handleDragOver(e: DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!dragging) setDragging(true);
+  }
+
+  function handleDragLeave(e: DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(false);
+  }
+
+  function handleDrop(e: DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(false);
+    const dropped = e.dataTransfer.files?.[0];
+    if (dropped && onFileSelect) {
+      onFileSelect(dropped);
+    }
+  }
+
+  const borderClasses = error
+    ? 'border-[var(--pf-danger-border)] bg-[var(--pf-danger-soft)]/50 hover:border-[var(--pf-danger)]'
+    : dragging
+      ? 'border-[var(--pf-accent)] bg-[var(--pf-inset)]'
+      : ready
+        ? 'border-[var(--pf-ok-border)] bg-[var(--pf-ok-soft)]/50 hover:border-[var(--pf-ok)]'
+        : 'border-[var(--pf-border-strong)] bg-[var(--pf-inset-subtle)] hover:border-[var(--pf-ink)] hover:bg-[var(--pf-inset)]/60';
+
   return (
-    <label className="flex flex-col items-center justify-center gap-1.5 p-4 border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-inset-subtle)] rounded-[4px] cursor-pointer hover:border-[var(--pf-ink)] hover:bg-[var(--pf-inset)]/60 transition">
-      {icon ?? <Upload className="w-4 h-4 text-[var(--pf-ink-muted)]" />}
-      <span className="text-[13px] font-medium text-[var(--pf-ink)] text-center">{title}</span>
-      {subtitle && (
-        <span className="text-xs text-[var(--pf-ink-muted)] text-center leading-relaxed">
-          {subtitle}
+    <div className="space-y-1.5">
+      <label
+        onDragOver={onFileSelect ? handleDragOver : undefined}
+        onDragLeave={onFileSelect ? handleDragLeave : undefined}
+        onDrop={onFileSelect ? handleDrop : undefined}
+        className={`relative flex flex-col items-center justify-center gap-1.5 p-4 border border-dashed rounded-[4px] cursor-pointer transition ${borderClasses}`}
+      >
+        {loading ? (
+          <Loader2 className="w-4 h-4 text-[var(--pf-accent)] animate-spin" />
+        ) : ready && !icon ? (
+          <CheckCircle2 className="w-4 h-4 text-[var(--pf-ok)]" />
+        ) : (
+          icon ?? <Upload className="w-4 h-4 text-[var(--pf-ink-muted)]" />
+        )}
+        <span className="text-[13px] font-medium text-[var(--pf-ink)] text-center break-all">
+          {loading ? 'Leyendo archivo...' : title}
         </span>
+        {subtitle && (
+          <span className="text-xs text-[var(--pf-ink-muted)] text-center leading-relaxed">
+            {subtitle}
+          </span>
+        )}
+        <input
+          type="file"
+          accept={accept}
+          disabled={loading}
+          onClick={(e) => {
+            // Reset value so re-selecting the same file (or retrying after a Drive error) always fires onChange
+            e.currentTarget.value = '';
+          }}
+          onChange={handleInputChange}
+          className="sr-only"
+        />
+      </label>
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 px-2.5 py-2 rounded-[4px] bg-[var(--pf-danger-soft)] border border-[var(--pf-danger-border)] text-xs text-[var(--pf-danger)]"
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span className="leading-snug">{error}</span>
+        </div>
       )}
-      <input type="file" accept={accept} onChange={onChange} className="hidden" />
-    </label>
+    </div>
   );
 }
 

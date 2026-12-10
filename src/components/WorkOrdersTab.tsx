@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Building2,
   ClipboardList,
@@ -16,10 +16,14 @@ import {
   Upload,
   Wrench,
 } from 'lucide-react';
-import { extractAfipQrFromFile, type AfipQrData } from '../lib/afipQr';
-import { companyLabel, formatDateAr } from '../lib/compliance';
-import { getSignedWorkOrderUrl, supabase, validateUploadFile } from '../lib/supabase';
-import { DEFAULT_OT_CONDITIONS, generateWorkOrderPdf } from '../lib/workOrderPdf';
+import type { AfipQrData } from '../lib/afipQr';
+import { companyLabel, formatDateAr, friendlyDbError, todayLocalIso } from '../lib/compliance';
+import { formatFileSize, getSignedWorkOrderUrl, prepareUploadFile, supabase } from '../lib/supabase';
+
+const DEFAULT_OT_CONDITIONS = `Sin excepción, requerimos que al momento de devolver la flota:
+- Se entregue informe correspondiente al trabajo realizado.
+- Se entregue la factura correspondiente.
+- Se entregue esta orden de trabajo adjunta a la factura.`;
 import type {
   ActiveSet,
   CompanyName,
@@ -71,6 +75,8 @@ interface WorkOrdersTabProps {
   userLabel: string;
   initialDraft?: OtDraftFromIncident | null;
   onConsumeDraft?: () => void;
+  initialSearch?: string | null;
+  onConsumeSearch?: () => void;
   onReload: () => Promise<void>;
 }
 
@@ -109,10 +115,12 @@ export function WorkOrdersTab({
   userLabel,
   initialDraft,
   onConsumeDraft,
+  initialSearch,
+  onConsumeSearch,
   onReload,
 }: WorkOrdersTabProps) {
   const [subTab, setSubTab] = useState<'orders' | 'providers'>('orders');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | OtStatus | 'COMBUSTIBLE'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDIENTES' | OtStatus | 'COMBUSTIBLE'>('ALL');
   const [search, setSearch] = useState('');
 
   // New OT modal state
@@ -120,7 +128,7 @@ export function WorkOrdersTab({
   const [otType, setOtType] = useState<OtType>('GENERAL');
   const [otCompany, setOtCompany] = useState<CompanyName>(defaultCompany);
   const [otNumber, setOtNumber] = useState<string>('');
-  const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [issueDate, setIssueDate] = useState(() => todayLocalIso());
   const [providerId, setProviderId] = useState('');
   const [customProviderName, setCustomProviderName] = useState('');
   const [category, setCategory] = useState<OtCategory>('TALLER');
@@ -155,9 +163,12 @@ export function WorkOrdersTab({
   const [editFinalAmount, setEditFinalAmount] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
+  const [readingInvoice, setReadingInvoice] = useState(false);
+  const [invoiceFileError, setInvoiceFileError] = useState<string | null>(null);
   const [scanningQr, setScanningQr] = useState(false);
   const [qrResult, setQrResult] = useState<AfipQrData | null>(null);
   const [qrNotice, setQrNotice] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [provError, setProvError] = useState<string | null>(null);
@@ -230,6 +241,25 @@ export function WorkOrdersTab({
     }
   }
 
+  // Clean up blob URL when createdBanner changes or component unmounts
+  useEffect(() => {
+    const url = createdBanner?.url;
+    return () => {
+      if (url) {
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+    };
+  }, [createdBanner]);
+
+  // Apply search filter when jumping to a specific OT from Command Palette
+  useEffect(() => {
+    if (!initialSearch) return;
+    setSubTab('orders');
+    setStatusFilter('ALL');
+    setSearch(initialSearch);
+    onConsumeSearch?.();
+  }, [initialSearch, onConsumeSearch]);
+
   // Auto-open New OT modal pre-filled when triggered from a Fleet Incident
   useEffect(() => {
     if (!initialDraft) return;
@@ -238,15 +268,29 @@ export function WorkOrdersTab({
     setCreatedBanner(null);
     setOtType('GENERAL');
     setOtCompany(initialDraft.company);
-    setIssueDate(new Date().toISOString().slice(0, 10));
+    setIssueDate(todayLocalIso());
     setCategory(initialDraft.category === 'COMBUSTIBLE' ? 'TALLER' : initialDraft.category);
     setQuickProvCat(initialDraft.category === 'COMBUSTIBLE' ? 'TALLER' : initialDraft.category);
     setProviderId('');
     setCustomProviderName('');
-    setVehicleId(initialDraft.vehicleId ?? '');
-    setCustomVehiclePlate(initialDraft.vehicleId ? '' : initialDraft.vehiclePlate);
-    setSemiId(initialDraft.semiId ?? '');
-    setDriverId(initialDraft.driverId ?? '');
+
+    // If the incident's primary vehicle is a SEMI, place it in semiId (not vehicleId dropdown which excludes SEMIs)
+    const draftVeh = initialDraft.vehicleId
+      ? allVehicles.find((v) => v.id === initialDraft.vehicleId)
+      : undefined;
+    if (draftVeh?.asset_type === 'SEMI') {
+      const coupledSet = currentSets.find((s) => s.semi_id === draftVeh.id);
+      setVehicleId(coupledSet?.tractor_id ?? '');
+      setCustomVehiclePlate('');
+      setSemiId(draftVeh.id);
+      setDriverId(initialDraft.driverId ?? coupledSet?.driver_id ?? '');
+    } else {
+      setVehicleId(initialDraft.vehicleId ?? '');
+      setCustomVehiclePlate(initialDraft.vehicleId ? '' : initialDraft.vehiclePlate);
+      setSemiId(initialDraft.semiId ?? '');
+      setDriverId(initialDraft.driverId ?? '');
+    }
+
     setCustomDriverName('');
     setFuelLiters('');
     setTasks(initialDraft.tasks);
@@ -266,7 +310,7 @@ export function WorkOrdersTab({
     setLinkedIncidentId(null);
     setOtType(type);
     setOtCompany(defaultCompany);
-    setIssueDate(new Date().toISOString().slice(0, 10));
+    setIssueDate(todayLocalIso());
     setCategory(type === 'GASOIL' ? 'COMBUSTIBLE' : 'TALLER');
     setQuickProvCat(type === 'GASOIL' ? 'COMBUSTIBLE' : 'TALLER');
     setProviderId('');
@@ -382,6 +426,8 @@ export function WorkOrdersTab({
     }
 
     setSavingOt(true);
+    let insertedOtId: string | null = null;
+    let uploadedCloudPath: string | null = null;
     try {
       const selectedDriver = allDrivers.find((d) => d.id === driverId);
       const selectedVehicle = allVehicles.find((v) => v.id === vehicleId);
@@ -390,46 +436,14 @@ export function WorkOrdersTab({
       const finalDriverName = selectedDriver?.full_name || customDriverName.trim() || null;
       const finalVehiclePlate = selectedVehicle?.plate || customVehiclePlate.trim().toUpperCase() || null;
       const finalSemiPlate = selectedSemi?.plate || null;
-      const litersVal = fuelLiters ? Number(fuelLiters) : null;
+      const litersVal = fuelLiters.trim() !== '' ? Number(fuelLiters) : null;
       if (litersVal !== null && (!Number.isFinite(litersVal) || litersVal < 0)) {
         setOtError('Ingresá una cantidad de litros válida mayor o igual a 0.');
         setSavingOt(false);
         return;
       }
 
-      // 1. Generate Official PDF matching Interprovincial / Otapeya letterhead
-      const pdfResult = await generateWorkOrderPdf({
-        company: otCompany,
-        otType,
-        otNumber: parsedNum,
-        issueDate,
-        category: otType === 'GASOIL' ? 'COMBUSTIBLE' : category,
-        providerName: finalProviderName,
-        driverName: finalDriverName,
-        vehiclePlate: finalVehiclePlate,
-        vehicleDetail: selectedVehicle
-          ? [selectedVehicle.brand, selectedVehicle.model].filter(Boolean).join(' ')
-          : null,
-        semiPlate: finalSemiPlate,
-        tasks: tasks.trim(),
-        fuelLiters: litersVal,
-        authorizedBy: authorizedBy.trim() || 'Administración',
-        conditionsText: conditionsText.trim() || DEFAULT_OT_CONDITIONS,
-      });
-
-      // 2. Upload PDF automatically into organized Cloud Folder in Supabase Storage
-      const yearFolder = issueDate.slice(0, 4) || String(new Date().getFullYear());
-      const subFolder = otType === 'GASOIL' ? 'GASOIL' : 'TALLER_COMPRAS';
-      const cloudPath = `${otCompany}/${yearFolder}/${subFolder}/${pdfResult.filename}`;
-      const { error: uploadErr } = await supabase.storage
-        .from('ordenes-trabajo')
-        .upload(cloudPath, pdfResult.blob, {
-          contentType: 'application/pdf',
-          upsert: true,
-        });
-      if (uploadErr) throw uploadErr;
-
-      // 3. Save structured Work Order record in Postgres
+      // 1. Insert Work Order FIRST so Postgres validates uniqueness BEFORE touching Cloud Storage
       const { data: insertedOt, error: insErr } = await supabase
         .from('work_orders')
         .insert({
@@ -451,27 +465,71 @@ export function WorkOrdersTab({
           authorized_by: authorizedBy.trim() || 'Administración',
           conditions_text: conditionsText.trim() || DEFAULT_OT_CONDITIONS,
           status: 'EMITIDA',
-          pdf_path: cloudPath,
-          pdf_name: pdfResult.filename,
+          pdf_path: null,
+          pdf_name: null,
           created_by: userId,
         })
         .select()
         .single();
 
       if (insErr) throw insErr;
+      insertedOtId = insertedOt.id;
+
+      // 2. Generate Official PDF (lazy-loaded pdf-lib chunk) matching Interprovincial / Otapeya letterhead
+      const { generateWorkOrderPdf } = await import('../lib/workOrderPdf');
+      const pdfResult = await generateWorkOrderPdf({
+        company: otCompany,
+        otType,
+        otNumber: parsedNum,
+        issueDate,
+        category: otType === 'GASOIL' ? 'COMBUSTIBLE' : category,
+        providerName: finalProviderName,
+        driverName: finalDriverName,
+        vehiclePlate: finalVehiclePlate,
+        vehicleDetail: selectedVehicle
+          ? [selectedVehicle.brand, selectedVehicle.model].filter(Boolean).join(' ')
+          : null,
+        semiPlate: finalSemiPlate,
+        tasks: tasks.trim(),
+        fuelLiters: litersVal,
+        authorizedBy: authorizedBy.trim() || 'Administración',
+        conditionsText: conditionsText.trim() || DEFAULT_OT_CONDITIONS,
+      });
+
+      // 3. Upload PDF into organized Cloud Folder in Supabase Storage
+      const yearFolder = issueDate.slice(0, 4) || String(new Date().getFullYear());
+      const subFolder = otType === 'GASOIL' ? 'GASOIL' : 'TALLER_COMPRAS';
+      const cloudPath = `${otCompany}/${yearFolder}/${subFolder}/${pdfResult.filename}`;
+      const { error: uploadErr } = await supabase.storage
+        .from('ordenes-trabajo')
+        .upload(cloudPath, pdfResult.blob, {
+          contentType: 'application/pdf',
+          upsert: true,
+        });
+      if (uploadErr) throw uploadErr;
+      uploadedCloudPath = cloudPath;
+
+      // 4. Attach pdf_path & pdf_name to the created OT record
+      const { data: finalizedOt, error: updErr } = await supabase
+        .from('work_orders')
+        .update({ pdf_path: cloudPath, pdf_name: pdfResult.filename })
+        .eq('id', insertedOt.id)
+        .select()
+        .single();
+      if (updErr) throw updErr;
 
       // If created from a Fleet Incident, link the OT and move incident to EN_TALLER automatically
-      if (linkedIncidentId && insertedOt) {
+      if (linkedIncidentId && finalizedOt) {
         await supabase
           .from('fleet_incidents')
-          .update({ work_order_id: insertedOt.id, status: 'EN_TALLER' })
+          .update({ work_order_id: finalizedOt.id, status: 'EN_TALLER' })
           .eq('id', linkedIncidentId);
         setLinkedIncidentId(null);
       }
 
       const blobUrl = URL.createObjectURL(pdfResult.blob);
       setCreatedBanner({
-        ot: insertedOt as WorkOrder,
+        ot: finalizedOt as WorkOrder,
         blob: pdfResult.blob,
         url: blobUrl,
         filename: pdfResult.filename,
@@ -479,13 +537,28 @@ export function WorkOrdersTab({
       setShowNewOt(false);
       await onReload();
     } catch (err) {
+      // Roll back partial state if PDF generation/upload failed after DB insert
+      if (uploadedCloudPath) {
+        try {
+          await supabase.storage.from('ordenes-trabajo').remove([uploadedCloudPath]);
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      if (insertedOtId) {
+        try {
+          await supabase.from('work_orders').delete().eq('id', insertedOtId);
+        } catch {
+          // ignore rollback errors
+        }
+      }
       const msg = err instanceof Error ? err.message : 'Error al emitir la OT';
       if (msg.includes('uq_work_orders_company')) {
         setOtError(
           `Ya existe la ${otType === 'GASOIL' ? 'OT Gasoil' : 'OT'} N° ${otNumber} para ${companyLabel(otCompany)}. Cambiá el número.`
         );
       } else {
-        setOtError(msg);
+        setOtError(friendlyDbError(err, 'Error al emitir la OT'));
       }
     } finally {
       setSavingOt(false);
@@ -542,36 +615,44 @@ export function WorkOrdersTab({
     setEditingOt(ot);
     setEditStatus(ot.status);
     setEditInvoiceNum(ot.invoice_number ?? '');
-    setEditFinalAmount(ot.final_amount ? String(ot.final_amount) : '');
+    setEditFinalAmount(
+      ot.final_amount !== null && ot.final_amount !== undefined ? String(ot.final_amount) : ''
+    );
     setEditNotes(ot.notes ?? '');
     setInvoiceFile(null);
+    setReadingInvoice(false);
+    setInvoiceFileError(null);
     setScanningQr(false);
     setQrResult(null);
     setQrNotice(null);
+    setEditError(null);
   }
 
-  async function handleInvoiceFileSelected(e: ChangeEvent<HTMLInputElement>) {
-    const picked = e.target.files?.[0] ?? null;
+  async function handleInvoiceFileSelected(picked: File) {
     setQrResult(null);
     setQrNotice(null);
-    if (!picked) {
-      setInvoiceFile(null);
-      return;
-    }
+    setInvoiceFileError(null);
+    setEditError(null);
 
-    const validationError = validateUploadFile(picked, 15);
-    if (validationError) {
-      setInvoiceFile(null);
-      setQrNotice(validationError);
-      e.target.value = '';
-      return;
+    setReadingInvoice(true);
+    let preparedFile: File;
+    try {
+      const prepared = await prepareUploadFile(picked, 15);
+      if (!prepared.ok) {
+        setInvoiceFile(null);
+        setInvoiceFileError(prepared.error);
+        return;
+      }
+      preparedFile = prepared.file;
+      setInvoiceFile(preparedFile);
+    } finally {
+      setReadingInvoice(false);
     }
-
-    setInvoiceFile(picked);
 
     setScanningQr(true);
     try {
-      const parsed = await extractAfipQrFromFile(picked);
+      const { extractAfipQrFromFile } = await import('../lib/afipQr');
+      const parsed = await extractAfipQrFromFile(preparedFile);
       if (parsed) {
         setQrResult(parsed);
         setEditInvoiceNum(parsed.formattedNumber);
@@ -594,11 +675,13 @@ export function WorkOrdersTab({
   async function handleSaveEditOt(e: FormEvent) {
     e.preventDefault();
     if (!editingOt) return;
+    setEditError(null);
     setSavingEdit(true);
+    let newlyUploadedInvoicePath: string | null = null;
     try {
-      const parsedFinalAmount = editFinalAmount ? Number(editFinalAmount) : null;
+      const parsedFinalAmount = editFinalAmount.trim() !== '' ? Number(editFinalAmount) : null;
       if (parsedFinalAmount !== null && (!Number.isFinite(parsedFinalAmount) || parsedFinalAmount < 0)) {
-        setQrNotice('El precio final debe ser un monto válido mayor o igual a 0.');
+        setEditError('El precio final debe ser un monto válido mayor o igual a 0.');
         return;
       }
 
@@ -613,8 +696,12 @@ export function WorkOrdersTab({
         invName = invoiceFile.name;
         const { error: upErr } = await supabase.storage
           .from('ordenes-trabajo')
-          .upload(invPath, invoiceFile, { upsert: true });
+          .upload(invPath, invoiceFile, {
+            upsert: true,
+            contentType: invoiceFile.type,
+          });
         if (upErr) throw upErr;
+        newlyUploadedInvoicePath = invPath;
       }
 
       const { error } = await supabase
@@ -648,6 +735,11 @@ export function WorkOrdersTab({
 
       setEditingOt(null);
       await onReload();
+    } catch (err) {
+      if (newlyUploadedInvoicePath) {
+        await supabase.storage.from('ordenes-trabajo').remove([newlyUploadedInvoicePath]).catch(() => {});
+      }
+      setEditError(friendlyDbError(err, 'No se pudieron guardar los cambios de la OT.'));
     } finally {
       setSavingEdit(false);
     }
@@ -656,14 +748,21 @@ export function WorkOrdersTab({
   async function handleConfirmDeleteOt() {
     if (!confirmDeleteOt) return;
     setDeletingBusy(true);
+    setActionError(null);
     try {
       const filesToDelete = [confirmDeleteOt.pdf_path, confirmDeleteOt.invoice_file_path].filter(
         (p): p is string => Boolean(p)
       );
+      // Delete DB row FIRST so files are never destroyed if DB delete fails
+      const { error } = await supabase.from('work_orders').delete().eq('id', confirmDeleteOt.id);
+      if (error) {
+        setActionError(`No se pudo eliminar la OT: ${error.message}`);
+        setConfirmDeleteOt(null);
+        return;
+      }
       if (filesToDelete.length > 0) {
         await supabase.storage.from('ordenes-trabajo').remove(filesToDelete);
       }
-      await supabase.from('work_orders').delete().eq('id', confirmDeleteOt.id);
       setConfirmDeleteOt(null);
       await onReload();
     } finally {
@@ -684,7 +783,7 @@ export function WorkOrdersTab({
         address: provAddress.trim() || null,
       });
       if (error) {
-        setProvError(error.message);
+        setProvError(friendlyDbError(error, 'No se pudo crear el proveedor.'));
         return;
       }
       setShowProvModal(false);
@@ -698,15 +797,26 @@ export function WorkOrdersTab({
   }
 
   async function handleToggleProvider(p: OtProvider) {
-    await supabase.from('ot_providers').update({ is_active: !p.is_active }).eq('id', p.id);
+    setActionError(null);
+    const { error } = await supabase.from('ot_providers').update({ is_active: !p.is_active }).eq('id', p.id);
+    if (error) {
+      setActionError(`No se pudo actualizar el proveedor: ${error.message}`);
+      return;
+    }
     await onReload();
   }
 
   async function handleConfirmDeleteProvider() {
     if (!confirmDeleteProv) return;
     setDeletingBusy(true);
+    setActionError(null);
     try {
-      await supabase.from('ot_providers').delete().eq('id', confirmDeleteProv.id);
+      const { error } = await supabase.from('ot_providers').delete().eq('id', confirmDeleteProv.id);
+      if (error) {
+        setActionError(`No se pudo eliminar el proveedor: ${error.message}`);
+        setConfirmDeleteProv(null);
+        return;
+      }
       setConfirmDeleteProv(null);
       await onReload();
     } finally {
@@ -718,9 +828,13 @@ export function WorkOrdersTab({
   const filteredOrders = useMemo(() => {
     return workOrders.filter((ot) => {
       if (statusFilter === 'COMBUSTIBLE' && ot.category !== 'COMBUSTIBLE') return false;
+      if (statusFilter === 'PENDIENTES' && ot.status !== 'EMITIDA' && ot.status !== 'EN_CURSO') {
+        return false;
+      }
       if (
         statusFilter !== 'ALL' &&
         statusFilter !== 'COMBUSTIBLE' &&
+        statusFilter !== 'PENDIENTES' &&
         ot.status !== statusFilter
       ) {
         return false;
@@ -858,7 +972,7 @@ export function WorkOrdersTab({
               value={pendingInvoiceCount}
               caption="Órdenes emitidas o en curso"
               tone="warn"
-              onClick={() => setStatusFilter('EMITIDA')}
+              onClick={() => setStatusFilter('PENDIENTES')}
             />
             <MetricCell
               label="Gasoil autorizado"
@@ -890,6 +1004,7 @@ export function WorkOrdersTab({
                 onChange={setStatusFilter}
                 options={[
                   { value: 'ALL', label: 'Todas' },
+                  { value: 'PENDIENTES', label: 'Pendientes' },
                   { value: 'EMITIDA', label: 'Emitidas' },
                   { value: 'EN_CURSO', label: 'En Curso' },
                   { value: 'FACTURADA', label: 'Facturadas' },
@@ -1019,12 +1134,12 @@ export function WorkOrdersTab({
                           {ot.tasks}
                         </p>
                         <div className="flex items-center gap-2.5 flex-wrap text-xs">
-                          {ot.fuel_liters && (
+                          {ot.fuel_liters !== null && ot.fuel_liters > 0 && (
                             <span className="font-mono-tech font-semibold text-[var(--pf-warn)]">
                               {ot.fuel_liters} Lts Gasoil
                             </span>
                           )}
-                          {ot.final_amount && (
+                          {ot.final_amount !== null && ot.final_amount !== undefined && (
                             <span className="font-mono-tech font-semibold text-[var(--pf-ok)]">
                               ${Number(ot.final_amount).toLocaleString('es-AR')}
                               {ot.invoice_number ? ` · Fact. ${ot.invoice_number}` : ''}
@@ -1440,6 +1555,7 @@ export function WorkOrdersTab({
           onClose={() => setEditingOt(null)}
         >
           <form onSubmit={handleSaveEditOt} className="p-5 space-y-4 overflow-y-auto">
+            {editError && <AlertBanner tone="danger">{editError}</AlertBanner>}
             <Field
               label={
                 <span className="inline-flex items-center gap-1.5">
@@ -1449,8 +1565,11 @@ export function WorkOrdersTab({
               }
             >
               <FileDropzone
-                accept="application/pdf,image/*"
-                onChange={handleInvoiceFileSelected}
+                accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp"
+                onFileSelect={handleInvoiceFileSelected}
+                loading={readingInvoice}
+                ready={Boolean(invoiceFile)}
+                error={invoiceFileError}
                 icon={
                   scanningQr ? (
                     <Loader2 className="w-5 h-5 text-[var(--pf-accent)] animate-spin" />
@@ -1462,12 +1581,12 @@ export function WorkOrdersTab({
                   scanningQr
                     ? 'Leyendo código QR AFIP/ARCA de la factura...'
                     : invoiceFile
-                      ? `Factura cargada: ${invoiceFile.name}`
+                      ? `Factura cargada: ${invoiceFile.name} (${formatFileSize(invoiceFile.size)})`
                       : editingOt.invoice_file_name
                         ? `Reemplazar factura (${editingOt.invoice_file_name})`
                         : 'Tocá para subir PDF o sacar foto a la factura'
                 }
-                subtitle="Completa automáticamente N° de comprobante, monto final y estado FACTURADA"
+                subtitle="Compatible con Google Drive · Completa automáticamente N° de comprobante, monto final y estado FACTURADA"
               />
             </Field>
 
@@ -1561,8 +1680,8 @@ export function WorkOrdersTab({
               <Button variant="tertiary" onClick={() => setEditingOt(null)}>
                 Cancelar
               </Button>
-              <Button type="submit" variant="primary" disabled={savingEdit || scanningQr}>
-                {savingEdit ? 'Guardando...' : 'Guardar Cambios'}
+              <Button type="submit" variant="primary" disabled={savingEdit || readingInvoice || scanningQr}>
+                {savingEdit ? 'Guardando...' : readingInvoice ? 'Leyendo archivo...' : 'Guardar Cambios'}
               </Button>
             </ModalFooter>
           </form>
