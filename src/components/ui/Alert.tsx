@@ -48,15 +48,21 @@ export function AlertBanner({
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
-      className={`p-3.5 rounded-[4px] border border-l-[3px] text-[13px] space-y-2.5 ${wrap} ${className}`}
+      className={`p-3.5 rounded-[4px] border border-l-[3px] text-[13px] space-y-2.5 max-w-full overflow-hidden ${wrap} ${className}`}
     >
-      <div className="flex items-start justify-between gap-2.5">
-        <div className="flex items-start gap-2.5 min-w-0">
+      <div className="flex items-start justify-between gap-2.5 min-w-0">
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${titleColor}`} />
-          <div className="min-w-0 space-y-1">
-            {title && <p className={`font-semibold text-[13.5px] leading-snug ${titleColor}`}>{title}</p>}
+          <div className="min-w-0 flex-1 space-y-1">
+            {title && (
+              <p className={`font-semibold text-[13.5px] leading-snug break-words [overflow-wrap:anywhere] ${titleColor}`}>
+                {title}
+              </p>
+            )}
             {children && (
-              <div className={`${title ? 'text-[var(--pf-ink-secondary)]' : `${titleColor} font-medium`} leading-relaxed`}>
+              <div
+                className={`${title ? 'text-[var(--pf-ink-secondary)]' : `${titleColor} font-medium`} leading-relaxed break-words [overflow-wrap:anywhere]`}
+              >
                 {children}
               </div>
             )}
@@ -73,7 +79,7 @@ export function AlertBanner({
           </button>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 pl-6">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 sm:pl-6">{actions}</div>}
     </div>
   );
 }

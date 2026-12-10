@@ -30,7 +30,7 @@ export function SegmentedFilter<T extends string>({
   return (
     <div
       role="group"
-      className={`inline-flex items-center p-0.5 rounded-[4px] bg-[var(--pf-inset)] gap-0.5 shrink-0 ${className}`}
+      className={`inline-flex items-center p-0.5 rounded-[4px] bg-[var(--pf-inset)] gap-0.5 shrink-0 max-w-full overflow-x-auto ${className}`}
     >
       {options.map((opt) => {
         const active = value === opt.value;

@@ -164,6 +164,7 @@ html.dark {
     color: var(--pf-ink);
     -webkit-tap-highlight-color: transparent;
     font-feature-settings: "tnum" on, "lnum" on;
+    overflow-x: clip;
   }
 
   /* Calibrated technical icon stroke across Lucide icons */

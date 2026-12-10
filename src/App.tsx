@@ -573,7 +573,7 @@ export function App() {
         : 'Otapeya Logística';
 
   return (
-    <div className="min-h-screen bg-[var(--pf-canvas)] text-[var(--pf-ink)] flex flex-col md:flex-row">
+    <div className="min-h-screen bg-[var(--pf-canvas)] text-[var(--pf-ink)] flex flex-col md:flex-row overflow-x-clip">
       {/* Level -1: Desktop Structural Carbon Rail */}
       <aside
         style={{ width: sidebarCollapsed ? 60 : 224 }}
@@ -715,11 +715,11 @@ export function App() {
       {/* Main Content Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky Utility Header (48px, flush hairline-bounded) */}
-        <header className="sticky top-0 z-30 h-12 bg-[#0e151b] md:bg-[var(--pf-surface)] text-[#edf1f5] md:text-[var(--pf-ink)] border-b border-[#212e3b] md:border-[var(--pf-border)] px-3 sm:px-5 lg:px-6 2xl:px-8 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 h-12 bg-[#0e151b] md:bg-[var(--pf-surface)] text-[#edf1f5] md:text-[var(--pf-ink)] border-b border-[#212e3b] md:border-[var(--pf-border)] px-2.5 sm:px-5 lg:px-6 2xl:px-8 flex items-center justify-between gap-2 sm:gap-3">
           {/* Mobile Brand */}
-          <div className="flex items-center gap-2 md:hidden shrink-0">
-            <BrandMark size={26} />
-            <h1 className="font-bold text-sm tracking-tight text-white">ProtoFlota</h1>
+          <div className="flex items-center gap-1.5 md:hidden min-w-0 shrink">
+            <BrandMark size={24} />
+            <h1 className="font-bold text-[13px] tracking-tight text-white truncate">ProtoFlota</h1>
           </div>
 
           {/* Desktop Context Breadcrumb + Command Trigger */}
@@ -767,7 +767,7 @@ export function App() {
           </div>
 
           {/* Right Quick Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
@@ -780,7 +780,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setBulkEntityType(tab === 'fleet' ? 'TRACTOR' : 'DRIVER')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[4px] bg-white/10 md:bg-[var(--pf-surface)] hover:bg-white/15 md:hover:bg-[var(--pf-inset-subtle)] border border-white/15 md:border-[var(--pf-border-strong)] text-white md:text-[var(--pf-ink)] text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-[4px] bg-white/10 md:bg-[var(--pf-surface)] hover:bg-white/15 md:hover:bg-[var(--pf-inset-subtle)] border border-white/15 md:border-[var(--pf-border-strong)] text-white md:text-[var(--pf-ink)] text-xs font-semibold transition cursor-pointer"
               title="Carga Masiva Mensual (F.931 / Seguros)"
             >
               <Layers className="w-3.5 h-3.5 text-[#e69422] md:text-[var(--pf-brand)]" />
@@ -791,7 +791,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setPdfModalSelection({})}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[4px] bg-[#e69422] md:bg-[var(--pf-ink)] hover:opacity-90 text-[#0e151b] md:text-[var(--pf-surface)] text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-[4px] bg-[#e69422] md:bg-[var(--pf-ink)] hover:opacity-90 text-[#0e151b] md:text-[var(--pf-surface)] text-xs font-semibold transition cursor-pointer"
             >
               <FileStack className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Carpeta PDF</span>
@@ -864,7 +864,7 @@ export function App() {
         </div>
 
         {/* Workspace Container — Desktop-First Fluid Grid (1366 / 1440 / 1920px) */}
-        <main className="flex-1 px-4 sm:px-5 lg:px-6 2xl:px-8 py-4 lg:py-5 pb-24 md:pb-8 max-w-[1780px] w-full mx-auto">
+        <main className="flex-1 min-w-0 overflow-x-clip px-3.5 sm:px-5 lg:px-6 2xl:px-8 py-4 lg:py-5 pb-24 md:pb-8 max-w-[1780px] w-full mx-auto">
           {dataError && (
             <div className="mb-4">
               <AlertBanner
@@ -889,6 +889,7 @@ export function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.12 }}
+              className="min-w-0"
             >
               {tab === 'dashboard' && (
                 <DashboardTab

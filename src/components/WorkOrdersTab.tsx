@@ -948,7 +948,8 @@ export function WorkOrdersTab({
                 </>
               }
             >
-              Ruta nube: <span className="font-mono-tech">{createdBanner.ot.pdf_path}</span>
+              Ruta nube:{' '}
+              <span className="font-mono-tech text-xs break-all">{createdBanner.ot.pdf_path}</span>
             </AlertBanner>
           )}
 

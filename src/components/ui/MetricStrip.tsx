@@ -87,7 +87,7 @@ export function MetricCell({
         {icon && <span className={`shrink-0 ${VALUE_COLOR[tone]}`}>{icon}</span>}
       </div>
       <p
-        className={`font-mono-tech text-2xl sm:text-[28px] font-semibold tracking-tight leading-none mt-2 truncate ${VALUE_COLOR[tone]}`}
+        className={`font-mono-tech text-xl sm:text-[28px] font-semibold tracking-tight leading-none mt-2 truncate ${VALUE_COLOR[tone]}`}
       >
         {value}
         {denominator !== undefined && (
