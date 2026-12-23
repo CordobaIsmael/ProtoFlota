@@ -11,7 +11,25 @@ export type AiDocKind =
   | 'VEHICLE_CARD'
   | 'GENERIC';
 
+export type SuggestedDocCategory =
+  | 'CARNET'
+  | 'DNI'
+  | 'ACCIDENTES_PERSONALES'
+  | 'F931'
+  | 'ANTECEDENTES'
+  | 'AFIP_MONO_RI'
+  | 'CUIT_FACTURA'
+  | 'SEGURO_VEHICULO'
+  | 'VTV_RTO'
+  | 'SENASA'
+  | 'TARJETA_VERDE'
+  | 'AUTORIZACION_MANEJO'
+  | 'CERTIFICADO_MEDICO'
+  | 'DESCONOCIDO';
+
 export interface ExtractedDocumentData {
+  targetEntityHint: 'DRIVER' | 'VEHICLE' | 'UNKNOWN';
+  suggestedCategory: SuggestedDocCategory;
   detectedDocType: string | null;
   fullName: string | null;
   dni: string | null;

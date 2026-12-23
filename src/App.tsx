@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  Sparkles,
   Sun,
   Truck,
   Users,
@@ -29,6 +30,7 @@ import { FleetTab } from './components/FleetTab';
 import { PdfBundleModal, type PdfBundleInitialSelection } from './components/PdfBundleModal';
 import { ReportsIncidentsTab } from './components/ReportsIncidentsTab';
 import { SettingsGpsTab } from './components/SettingsGpsTab';
+import { SmartUploadModal } from './components/SmartUploadModal';
 import { WorkOrdersTab } from './components/WorkOrdersTab';
 import { AlertBanner, BrandMark, Button, Field, SidebarNavItem, TextInput } from './components/ui';
 import { fetchAllRows, supabase } from './lib/supabase';
@@ -100,6 +102,7 @@ export function App() {
   const [dataError, setDataError] = useState<string | null>(null);
   const [pdfModalSelection, setPdfModalSelection] = useState<PdfBundleInitialSelection | null>(null);
   const [bulkEntityType, setBulkEntityType] = useState<EntityType | null>(null);
+  const [smartUploadOpen, setSmartUploadOpen] = useState(false);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -162,6 +165,7 @@ export function App() {
     setFocusOtSearch(null);
     setPdfModalSelection(null);
     setBulkEntityType(null);
+    setSmartUploadOpen(false);
     setDataError(null);
   }, []);
 
@@ -790,19 +794,29 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => setSmartUploadOpen(true)}
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-[4px] bg-[#e69422] md:bg-[var(--pf-brand)] hover:opacity-90 text-[#0e151b] md:text-white text-xs font-semibold transition cursor-pointer"
+              title="Subida Inteligente IA — tirá fotos o PDFs y los ubica solos en cada legajo"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Subida IA</span>
+              <span className="sm:hidden">IA</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setBulkEntityType(tab === 'fleet' ? 'TRACTOR' : 'DRIVER')}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-[4px] bg-white/10 md:bg-[var(--pf-surface)] hover:bg-white/15 md:hover:bg-[var(--pf-inset-subtle)] border border-white/15 md:border-[var(--pf-border-strong)] text-white md:text-[var(--pf-ink)] text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 sm:gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-[4px] bg-white/10 md:bg-[var(--pf-surface)] hover:bg-white/15 md:hover:bg-[var(--pf-inset-subtle)] border border-white/15 md:border-[var(--pf-border-strong)] text-white md:text-[var(--pf-ink)] text-xs font-semibold transition cursor-pointer"
               title="Carga Masiva Mensual (F.931 / Seguros)"
             >
               <Layers className="w-3.5 h-3.5 text-[#e69422] md:text-[var(--pf-brand)]" />
               <span className="hidden sm:inline">Carga Masiva</span>
-              <span className="sm:hidden">Masiva</span>
             </button>
 
             <button
               type="button"
               onClick={() => setPdfModalSelection({})}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-[4px] bg-[#e69422] md:bg-[var(--pf-ink)] hover:opacity-90 text-[#0e151b] md:text-[var(--pf-surface)] text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-[4px] bg-white/12 md:bg-[var(--pf-ink)] hover:opacity-90 border border-white/15 md:border-transparent text-white md:text-[var(--pf-surface)] text-xs font-semibold transition cursor-pointer"
             >
               <FileStack className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Carpeta PDF</span>
@@ -941,6 +955,7 @@ export function App() {
                     }
                   }}
                   onOpenPdfBundle={(sel) => setPdfModalSelection(sel)}
+                  onOpenSmartUpload={() => setSmartUploadOpen(true)}
                   onReload={loadAllData}
                 />
               )}
@@ -1146,6 +1161,35 @@ export function App() {
           initialCompany={companyFilter}
           onClose={() => setBulkEntityType(null)}
           onSaved={loadAllData}
+        />
+      )}
+
+      {smartUploadOpen && (
+        <SmartUploadModal
+          drivers={drivers}
+          vehicles={vehicles}
+          requirements={requirements}
+          documents={documents}
+          defaultCompany={companyFilter === 'ALL' ? 'INTERPROVINCIAL' : companyFilter}
+          userId={session.user.id}
+          onClose={() => setSmartUploadOpen(false)}
+          onSaved={loadAllData}
+          onNavigateDriver={(id) => {
+            const target = drivers.find((d) => d.id === id);
+            if (target && companyFilter !== 'ALL' && target.company !== companyFilter) {
+              setCompanyFilter('ALL');
+            }
+            setSelectedDriverId(id);
+            setTab('drivers');
+          }}
+          onNavigateVehicle={(id) => {
+            const target = vehicles.find((v) => v.id === id);
+            if (target && companyFilter !== 'ALL' && target.company !== companyFilter) {
+              setCompanyFilter('ALL');
+            }
+            setSelectedVehicleId(id);
+            setTab('fleet');
+          }}
         />
       )}
     </div>

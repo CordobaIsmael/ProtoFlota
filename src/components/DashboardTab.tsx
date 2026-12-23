@@ -6,6 +6,7 @@ import {
   FileStack,
   MessageCircle,
   Plus,
+  Sparkles,
   Truck,
   Unlink,
 } from 'lucide-react';
@@ -67,6 +68,7 @@ interface DashboardTabProps {
   onNavigateDriver: (driverId: string) => void;
   onJumpTab: (tab: 'fleet' | 'drivers', filter?: string) => void;
   onOpenPdfBundle: (sel: PdfBundleInitialSelection) => void;
+  onOpenSmartUpload: () => void;
   onReload: () => Promise<void>;
 }
 
@@ -84,6 +86,7 @@ export function DashboardTab({
   onNavigateDriver,
   onJumpTab,
   onOpenPdfBundle,
+  onOpenSmartUpload,
   onReload,
 }: DashboardTabProps) {
   const [showNewSet, setShowNewSet] = useState(false);
@@ -350,6 +353,10 @@ export function DashboardTab({
               <span>{activeDrivers.length} CHOF.</span>
               <span>{currentSets.length} CONJ.</span>
             </div>
+            <Button variant="secondary" size="md" onClick={onOpenSmartUpload}>
+              <Sparkles className="w-3.5 h-3.5 text-[var(--pf-brand)]" />
+              Subida IA
+            </Button>
             <Button
               variant="primary"
               size="md"

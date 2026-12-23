@@ -38,6 +38,31 @@ const VALID_DOC_KINDS = new Set<DocKind>([
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
+    targetEntityHint: {
+      type: 'STRING',
+      enum: ['DRIVER', 'VEHICLE', 'UNKNOWN'],
+      description: 'DRIVER si el documento pertenece a una persona/chofer (carnet, DNI, F.931, antecedentes, accidentes personales, constancia AFIP/monotributo). VEHICLE si pertenece a un camión, tractor, chasis o semirremolque (seguro automotor/vehículo, VTV/RTO, SENASA, tarjeta/cédula verde, autorización de manejo).',
+    },
+    suggestedCategory: {
+      type: 'STRING',
+      enum: [
+        'CARNET',
+        'DNI',
+        'ACCIDENTES_PERSONALES',
+        'F931',
+        'ANTECEDENTES',
+        'AFIP_MONO_RI',
+        'CUIT_FACTURA',
+        'SEGURO_VEHICULO',
+        'VTV_RTO',
+        'SENASA',
+        'TARJETA_VERDE',
+        'AUTORIZACION_MANEJO',
+        'CERTIFICADO_MEDICO',
+        'DESCONOCIDO',
+      ],
+      description: 'Categoría exacta del documento para archivarlo automáticamente en el legajo correspondiente.',
+    },
     detectedDocType: {
       type: 'STRING',
       nullable: true,
@@ -119,7 +144,7 @@ const RESPONSE_SCHEMA = {
       description: 'Nivel de confianza según legibilidad de la imagen/PDF.',
     },
   },
-  required: ['confidence'],
+  required: ['targetEntityHint', 'suggestedCategory', 'confidence'],
 };
 
 function buildPrompt(docKind: DocKind, requirementName?: string, ownerLabel?: string): string {
@@ -152,7 +177,19 @@ Reglas ESTRICTAS:
    - Extraer patente en plate, N° de certificado/oblea en documentNumber, fecha de revisión en issueDate y fecha de vencimiento en expirationDate.
 6. En Certificados Médicos o Denuncias ART:
    - Extraer fecha de inicio del reposo en medicalStartDate y cantidad de días en medicalDays (ej. "48 hs" => 2, "72 horas" => 3).
-7. Si la imagen está borrosa, cortada o ilegible, devolvé confidence="LOW" y null en los campos dudosos.`;
+7. Clasificación obligatoria (targetEntityHint y suggestedCategory):
+   - Licencia Nacional de Conducir / LiNTI => DRIVER + CARNET.
+   - DNI argentino => DRIVER + DNI.
+   - Seguro de Accidentes Personales (de una persona) => DRIVER + ACCIDENTES_PERSONALES.
+   - Formulario 931 / AFIP SUSS nómina => DRIVER + F931.
+   - Certificado de Antecedentes Penales => DRIVER + ANTECEDENTES.
+   - Constancia de Inscripción AFIP / Monotributo / Responsable Inscripto => DRIVER + AFIP_MONO_RI.
+   - Póliza o recibo de Seguro de Vehículo / Automotor / Semirremolque => VEHICLE + SEGURO_VEHICULO.
+   - VTV / RTO / Revisión Técnica Obligatoria => VEHICLE + VTV_RTO.
+   - Habilitación SENASA de transporte de alimentos/carga => VEHICLE + SENASA.
+   - Cédula / Tarjeta Verde / Título automotor => VEHICLE + TARJETA_VERDE.
+   - Cédula Azul / Autorización para conducir vehículo no propio => VEHICLE + AUTORIZACION_MANEJO.
+8. Si la imagen está borrosa, cortada o ilegible, devolvé confidence="LOW" y null en los campos dudosos.`;
 }
 
 function sanitizeIsoDate(val: unknown): string | null {
@@ -348,7 +385,32 @@ export async function POST(request: Request): Promise<Response> {
         ? Math.round(parsed.medicalDays)
         : null;
 
+    const validCategories = new Set([
+      'CARNET',
+      'DNI',
+      'ACCIDENTES_PERSONALES',
+      'F931',
+      'ANTECEDENTES',
+      'AFIP_MONO_RI',
+      'CUIT_FACTURA',
+      'SEGURO_VEHICULO',
+      'VTV_RTO',
+      'SENASA',
+      'TARJETA_VERDE',
+      'AUTORIZACION_MANEJO',
+      'CERTIFICADO_MEDICO',
+      'DESCONOCIDO',
+    ]);
+
     const result = {
+      targetEntityHint:
+        parsed.targetEntityHint === 'DRIVER' || parsed.targetEntityHint === 'VEHICLE'
+          ? parsed.targetEntityHint
+          : 'UNKNOWN',
+      suggestedCategory:
+        typeof parsed.suggestedCategory === 'string' && validCategories.has(parsed.suggestedCategory)
+          ? parsed.suggestedCategory
+          : 'DESCONOCIDO',
       detectedDocType: sanitizeString(parsed.detectedDocType, 100),
       fullName: sanitizeString(parsed.fullName, 120),
       dni: cleanDni && cleanDni.length >= 7 && cleanDni.length <= 9 ? cleanDni : null,
