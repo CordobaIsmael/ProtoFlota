@@ -14,13 +14,20 @@ export type AiDocKind =
 export type SuggestedDocCategory =
   | 'CARNET'
   | 'DNI'
+  | 'ALTA_TEMPRANA'
+  | 'ART_COBERTURA'
   | 'ACCIDENTES_PERSONALES'
   | 'F931'
+  | 'F931_PAGO_VEP'
+  | 'NOMINA_EMPLEADOS'
+  | 'RECIBO_SUELDO'
+  | 'SINDICATO_FEDERACION'
   | 'ANTECEDENTES'
   | 'AFIP_MONO_RI'
   | 'CUIT_FACTURA'
   | 'SEGURO_VEHICULO'
   | 'VTV_RTO'
+  | 'SATELITAL'
   | 'SENASA'
   | 'TARJETA_VERDE'
   | 'AUTORIZACION_MANEJO'
@@ -58,12 +65,21 @@ export function inferDocKindFromRequirement(code: string, name?: string): AiDocK
     return 'DRIVER_LICENSE';
   }
   if (hay.includes('DNI')) return 'DNI';
-  if (hay.includes('SEGURO') || hay.includes('ACC_PERS') || hay.includes('POLIZA')) {
+  if (hay.includes('SEGURO') || hay.includes('ACC_PERS') || hay.includes('POLIZA') || hay.includes('ART')) {
     return 'INSURANCE';
   }
   if (hay.includes('VTV') || hay.includes('RTO')) return 'VTV_RTO';
   if (hay.includes('SENASA')) return 'SENASA';
-  if (hay.includes('931') || hay.includes('MONO') || hay.includes('CUIT') || hay.includes('AFIP')) {
+  if (
+    hay.includes('931') ||
+    hay.includes('MONO') ||
+    hay.includes('CUIT') ||
+    hay.includes('AFIP') ||
+    hay.includes('ALTA_TEMPRANA') ||
+    hay.includes('NOMINA') ||
+    hay.includes('SINDICATO') ||
+    hay.includes('RECIBO')
+  ) {
     return 'F931_AFIP';
   }
   if (hay.includes('CEDULA') || hay.includes('TARJETA')) return 'VEHICLE_CARD';

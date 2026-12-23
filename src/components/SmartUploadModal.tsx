@@ -216,10 +216,22 @@ function pickRequirementId(
         return findByCode('CARNET') || findByCode('LICENCIA');
       case 'DNI':
         return findByCode('DNI');
+      case 'ALTA_TEMPRANA':
+        return findByCode('ALTA_TEMPRANA');
+      case 'ART_COBERTURA':
+        return findByCode('DRV_ART') || findByCode('ART');
       case 'ACCIDENTES_PERSONALES':
         return findByCode('ACC_PERSONALES') || findByCode('ACC');
+      case 'F931_PAGO_VEP':
+        return findByCode('F931_PAGO') || findByCode('F931');
       case 'F931':
-        return findByCode('F931') || findByCode('931');
+        return pool.find((r) => r.code === 'DRV_F931')?.id || findByCode('F931');
+      case 'NOMINA_EMPLEADOS':
+        return findByCode('NOMINA');
+      case 'RECIBO_SUELDO':
+        return findByCode('RECIBO_SUELDO');
+      case 'SINDICATO_FEDERACION':
+        return findByCode('SINDICATO');
       case 'ANTECEDENTES':
         return findByCode('ANTECEDENTES');
       case 'AFIP_MONO_RI':
@@ -235,6 +247,8 @@ function pickRequirementId(
         return findByCode('SEGURO');
       case 'VTV_RTO':
         return findByCode('VTV') || findByCode('RTO');
+      case 'SATELITAL':
+        return findByCode('SATELITAL') || pool[0]?.id || '';
       case 'SENASA':
         return findByCode('SENASA') || pool[0]?.id || '';
       case 'TARJETA_VERDE':
@@ -314,6 +328,7 @@ export function SmartUploadModal({
     const isVehicleCategory = [
       'SEGURO_VEHICULO',
       'VTV_RTO',
+      'SATELITAL',
       'SENASA',
       'TARJETA_VERDE',
       'AUTORIZACION_MANEJO',
@@ -321,8 +336,14 @@ export function SmartUploadModal({
     const isDriverCategory = [
       'CARNET',
       'DNI',
+      'ALTA_TEMPRANA',
+      'ART_COBERTURA',
       'ACCIDENTES_PERSONALES',
       'F931',
+      'F931_PAGO_VEP',
+      'NOMINA_EMPLEADOS',
+      'RECIBO_SUELDO',
+      'SINDICATO_FEDERACION',
       'ANTECEDENTES',
       'AFIP_MONO_RI',
       'CUIT_FACTURA',

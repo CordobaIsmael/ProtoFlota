@@ -48,13 +48,20 @@ const RESPONSE_SCHEMA = {
       enum: [
         'CARNET',
         'DNI',
+        'ALTA_TEMPRANA',
+        'ART_COBERTURA',
         'ACCIDENTES_PERSONALES',
         'F931',
+        'F931_PAGO_VEP',
+        'NOMINA_EMPLEADOS',
+        'RECIBO_SUELDO',
+        'SINDICATO_FEDERACION',
         'ANTECEDENTES',
         'AFIP_MONO_RI',
         'CUIT_FACTURA',
         'SEGURO_VEHICULO',
         'VTV_RTO',
+        'SATELITAL',
         'SENASA',
         'TARJETA_VERDE',
         'AUTORIZACION_MANEJO',
@@ -180,12 +187,19 @@ Reglas ESTRICTAS:
 7. Clasificación obligatoria (targetEntityHint y suggestedCategory):
    - Licencia Nacional de Conducir / LiNTI => DRIVER + CARNET.
    - DNI argentino => DRIVER + DNI.
-   - Seguro de Accidentes Personales (de una persona) => DRIVER + ACCIDENTES_PERSONALES.
-   - Formulario 931 / AFIP SUSS nómina => DRIVER + F931.
+   - Constancia de Alta Temprana / Mi Simplificación ARCA/AFIP => DRIVER + ALTA_TEMPRANA.
+   - Certificado de Cobertura de ART (Aseguradora de Riesgos del Trabajo, con o sin cláusula de no repetición) => DRIVER + ART_COBERTURA (y marcar hasNoRepetitionClause=true si incluye cláusula de no repetición).
+   - Seguro de Accidentes Personales (autónomo/tercero) => DRIVER + ACCIDENTES_PERSONALES.
+   - Formulario 931 Declaración Jurada (DDJJ SUSS) => DRIVER + F931.
+   - Comprobante de Pago / VEP pagado / ticket bancario del F.931 => DRIVER + F931_PAGO_VEP.
+   - Nómina de Empleados / listado de personal asegurado o declarado => DRIVER + NOMINA_EMPLEADOS.
+   - Recibo de Sueldo / recibo de haberes mensual => DRIVER + RECIBO_SUELDO.
+   - Comprobante de Pago de Sindicato de Camioneros / Federación / Obra Social OSCHOCA => DRIVER + SINDICATO_FEDERACION.
    - Certificado de Antecedentes Penales => DRIVER + ANTECEDENTES.
    - Constancia de Inscripción AFIP / Monotributo / Responsable Inscripto => DRIVER + AFIP_MONO_RI.
-   - Póliza o recibo de Seguro de Vehículo / Automotor / Semirremolque => VEHICLE + SEGURO_VEHICULO.
+   - Póliza, libre deuda o recibo de Seguro de Vehículo / Automotor / Semirremolque => VEHICLE + SEGURO_VEHICULO.
    - VTV / RTO / Revisión Técnica Obligatoria => VEHICLE + VTV_RTO.
+   - Constancia o certificado de Rastreo Satelital / GPS (Megatrans, GlobalGPS, LoJack, etc.) => VEHICLE + SATELITAL.
    - Habilitación SENASA de transporte de alimentos/carga => VEHICLE + SENASA.
    - Cédula / Tarjeta Verde / Título automotor => VEHICLE + TARJETA_VERDE.
    - Cédula Azul / Autorización para conducir vehículo no propio => VEHICLE + AUTORIZACION_MANEJO.
@@ -408,13 +422,20 @@ export async function POST(request: Request): Promise<Response> {
     const validCategories = new Set([
       'CARNET',
       'DNI',
+      'ALTA_TEMPRANA',
+      'ART_COBERTURA',
       'ACCIDENTES_PERSONALES',
       'F931',
+      'F931_PAGO_VEP',
+      'NOMINA_EMPLEADOS',
+      'RECIBO_SUELDO',
+      'SINDICATO_FEDERACION',
       'ANTECEDENTES',
       'AFIP_MONO_RI',
       'CUIT_FACTURA',
       'SEGURO_VEHICULO',
       'VTV_RTO',
+      'SATELITAL',
       'SENASA',
       'TARJETA_VERDE',
       'AUTORIZACION_MANEJO',
