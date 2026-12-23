@@ -1,5 +1,19 @@
 import { useState, type FormEvent } from 'react';
-import { ExternalLink, ShieldAlert, CheckCircle2, FileText, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  Loader2,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { formatDateAr } from '../lib/compliance';
+import {
+  extractDocumentWithAi,
+  inferDocKindFromRequirement,
+  type ExtractedDocumentData,
+} from '../lib/documentAi';
 import {
   supabase,
   getSignedDocumentUrl,
@@ -49,6 +63,11 @@ export function DocumentModal({
   const [notes, setNotes] = useState(existingDoc?.notes ?? '');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [readingFile, setReadingFile] = useState(false);
+  const [scanningAi, setScanningAi] = useState(false);
+  const [aiResult, setAiResult] = useState<ExtractedDocumentData | null>(null);
+  const [aiAppliedFields, setAiAppliedFields] = useState<string[]>([]);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [syncDriverFields, setSyncDriverFields] = useState(true);
   const [fileError, setFileError] = useState<string | null>(null);
   const filePath = existingDoc?.file_path ?? null;
   const fileName = existingDoc?.file_name ?? null;
@@ -94,7 +113,11 @@ export function DocumentModal({
   async function handleFileSelected(file: File) {
     setFileError(null);
     setError(null);
+    setAiResult(null);
+    setAiAppliedFields([]);
+    setAiNotice(null);
     setReadingFile(true);
+    let preparedFile: File;
     try {
       const prepared = await prepareUploadFile(file, 10);
       if (!prepared.ok) {
@@ -102,9 +125,52 @@ export function DocumentModal({
         setFileError(prepared.error);
         return;
       }
-      setSelectedFile(prepared.file);
+      preparedFile = prepared.file;
+      setSelectedFile(preparedFile);
     } finally {
       setReadingFile(false);
+    }
+
+    // Automatically run Gemini Vision extraction so dates, policy numbers, license categories, etc. prefill!
+    setScanningAi(true);
+    try {
+      const docKind = inferDocKindFromRequirement(requirement.code, requirement.name);
+      const aiRes = await extractDocumentWithAi(preparedFile, {
+        docKind,
+        requirementName: requirement.name,
+        ownerLabel,
+      });
+      if (!aiRes.ok) {
+        setAiNotice(aiRes.error);
+        return;
+      }
+
+      const d = aiRes.data;
+      setAiResult(d);
+      const filled: string[] = [];
+
+      if (requirement.has_expiration && d.expirationDate) {
+        setExpirationDate(d.expirationDate);
+        filled.push(`Vencimiento (${formatDateAr(d.expirationDate)})`);
+      }
+      if (requirement.has_expiration && d.issueDate) {
+        setIssueDate(d.issueDate);
+        filled.push(`Emisión (${formatDateAr(d.issueDate)})`);
+      }
+      if (d.documentNumber) {
+        setDocumentNumber(d.documentNumber);
+        filled.push(`N° ${d.documentNumber}`);
+      }
+      if (requirement.requires_clause_check && d.hasNoRepetitionClause === true) {
+        setClauseVerified(true);
+        filled.push('Cláusula de no repetición verificada');
+      }
+      if (filled.length > 0) {
+        setStatus('PRESENTADO');
+      }
+      setAiAppliedFields(filled);
+    } finally {
+      setScanningAi(false);
     }
   }
 
@@ -181,6 +247,17 @@ export function DocumentModal({
         if (insertErr) throw insertErr;
       }
 
+      // If this is a Driver document and the user opted in, also sync detected Carnet category / CUIL / blood type
+      if (ownerType === 'driver' && syncDriverFields && aiResult) {
+        const driverPatch: Record<string, string> = {};
+        if (aiResult.licenseCategories) driverPatch.license_category = aiResult.licenseCategories;
+        if (aiResult.cuilCuit) driverPatch.cuil_cuit = aiResult.cuilCuit;
+        if (aiResult.bloodType) driverPatch.blood_type = aiResult.bloodType;
+        if (Object.keys(driverPatch).length > 0) {
+          await supabase.from('drivers').update(driverPatch).eq('id', ownerId);
+        }
+      }
+
       await onSaved();
       onClose();
     } catch (err) {
@@ -226,6 +303,118 @@ export function DocumentModal({
       >
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {error && <AlertBanner tone="danger">{error}</AlertBanner>}
+
+          <Field
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[var(--pf-brand)]" />
+                Foto o PDF del Documento (autocompleta datos con IA)
+              </span>
+            }
+          >
+            {filePath && !selectedFile && (
+              <div className="mb-2 flex items-center justify-between gap-2 p-2.5 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-[var(--pf-info)] shrink-0" />
+                  <span className="text-xs font-medium text-[var(--pf-ink)] truncate">
+                    {fileName || 'Archivo adjunto'}
+                  </span>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleOpenExisting}
+                  disabled={openingFile}
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  {openingFile ? 'Abriendo...' : 'Ver'}
+                </Button>
+              </div>
+            )}
+
+            <FileDropzone
+              accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp"
+              onFileSelect={handleFileSelected}
+              loading={readingFile || scanningAi}
+              ready={Boolean(selectedFile) && !scanningAi}
+              error={fileError}
+              icon={
+                scanningAi ? (
+                  <Loader2 className="w-4 h-4 text-[var(--pf-brand)] animate-spin" />
+                ) : undefined
+              }
+              title={
+                scanningAi
+                  ? 'Analizando documento con IA (fechas, categoría, N° comprobante)...'
+                  : selectedFile
+                    ? `Listo para subir: ${selectedFile.name} (${formatFileSize(selectedFile.size)})`
+                    : 'Tocá para sacar foto o elegir PDF / imagen (máx. 10 MB)'
+              }
+              subtitle={
+                selectedFile
+                  ? 'Tocá de nuevo para cambiar el archivo · Revisá los campos debajo antes de guardar'
+                  : 'Compatible con Google Drive, cámara y PC · Lee vencimientos y categorías automáticamente'
+              }
+            />
+          </Field>
+
+          {aiResult && (
+            <AlertBanner
+              tone={aiResult.confidence === 'LOW' ? 'warn' : 'ok'}
+              title={
+                aiResult.detectedDocType
+                  ? `IA leyó: ${aiResult.detectedDocType}${aiResult.confidence === 'LOW' ? ' (revisar datos)' : ''}`
+                  : 'Lectura automática completada'
+              }
+            >
+              <div className="space-y-1.5 text-xs">
+                {aiResult.summaryNote && (
+                  <p className="text-[var(--pf-ink)] font-medium">{aiResult.summaryNote}</p>
+                )}
+                {aiAppliedFields.length > 0 ? (
+                  <p className="text-[var(--pf-ink-secondary)]">
+                    Completado: <strong>{aiAppliedFields.join(' · ')}</strong>. Verificá los datos antes de guardar.
+                  </p>
+                ) : (
+                  <p className="text-[var(--pf-ink-secondary)]">
+                    No se detectaron fechas/números aplicables en esta imagen. Revisá o completá manualmente abajo.
+                  </p>
+                )}
+                {aiResult.clauseEntityDetected && (
+                  <p className="text-[var(--pf-ok)] font-medium">
+                    Cláusula detectada a favor de: {aiResult.clauseEntityDetected}
+                  </p>
+                )}
+                {ownerType === 'driver' &&
+                  (aiResult.licenseCategories || aiResult.cuilCuit || aiResult.bloodType) && (
+                    <label className="mt-1.5 flex items-start gap-2 p-2 rounded-[3px] bg-[var(--pf-surface)] border border-[var(--pf-border)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={syncDriverFields}
+                        onChange={(e) => setSyncDriverFields(e.target.checked)}
+                        className="mt-0.5 w-3.5 h-3.5 accent-[var(--pf-ok)] shrink-0"
+                      />
+                      <span className="text-[11px] text-[var(--pf-ink)] leading-snug">
+                        Actualizar también en la ficha del chofer:{' '}
+                        <strong>
+                          {[
+                            aiResult.licenseCategories ? `Categoría "${aiResult.licenseCategories}"` : null,
+                            aiResult.cuilCuit ? `CUIL ${aiResult.cuilCuit}` : null,
+                            aiResult.bloodType ? `Grupo ${aiResult.bloodType}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </strong>
+                      </span>
+                    </label>
+                  )}
+              </div>
+            </AlertBanner>
+          )}
+
+          {aiNotice && !aiResult && (
+            <AlertBanner tone="warn">{aiNotice}</AlertBanner>
+          )}
 
           <Field label="Estado del Documento" hint={statusExplanation[status]}>
             <div className="grid grid-cols-3 gap-2">
@@ -325,46 +514,6 @@ export function DocumentModal({
           />
         </Field>
 
-        <Field label="Adjuntar Foto o PDF (desde celular o PC)">
-          {filePath && !selectedFile && (
-            <div className="mb-2 flex items-center justify-between gap-2 p-2.5 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)]">
-              <div className="flex items-center gap-2 min-w-0">
-                <FileText className="w-4 h-4 text-[var(--pf-info)] shrink-0" />
-                <span className="text-xs font-medium text-[var(--pf-ink)] truncate">
-                  {fileName || 'Archivo adjunto'}
-                </span>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleOpenExisting}
-                disabled={openingFile}
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                {openingFile ? 'Abriendo...' : 'Ver'}
-              </Button>
-            </div>
-          )}
-
-          <FileDropzone
-            accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp"
-            onFileSelect={handleFileSelected}
-            loading={readingFile}
-            ready={Boolean(selectedFile)}
-            error={fileError}
-            title={
-              selectedFile
-                ? `Listo para subir: ${selectedFile.name} (${formatFileSize(selectedFile.size)})`
-                : 'Tocá para sacar foto o elegir PDF / imagen (máx. 10 MB)'
-            }
-            subtitle={
-              selectedFile
-                ? 'Tocá de nuevo para cambiar el archivo o apretá Guardar documento'
-                : 'Compatible con Google Drive, cámara y archivos del equipo'
-            }
-          />
-        </Field>
-
         <Field label="Observaciones">
           <TextArea
             rows={2}
@@ -393,8 +542,14 @@ export function DocumentModal({
           <Button variant="tertiary" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" variant="primary" disabled={saving || readingFile}>
-            {saving ? 'Guardando...' : readingFile ? 'Leyendo archivo...' : 'Guardar documento'}
+          <Button type="submit" variant="primary" disabled={saving || readingFile || scanningAi}>
+            {saving
+              ? 'Guardando...'
+              : scanningAi
+                ? 'Analizando IA...'
+                : readingFile
+                  ? 'Leyendo archivo...'
+                  : 'Guardar documento'}
           </Button>
         </ModalFooter>
       </form>

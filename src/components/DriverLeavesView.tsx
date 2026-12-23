@@ -13,6 +13,7 @@ import {
   Loader2,
   Palmtree,
   Plus,
+  Sparkles,
   Trash2,
   UserCheck,
   Users,
@@ -29,6 +30,7 @@ import {
   LEAVE_TYPES,
   resolveEffectiveLeaveStatus,
 } from '../lib/driverHr';
+import { extractDocumentWithAi } from '../lib/documentAi';
 import {
   formatFileSize,
   getSignedLeaveUrl,
@@ -161,6 +163,8 @@ export function DriverLeaveModal({
 
   const [certFile, setCertFile] = useState<File | null>(null);
   const [readingFile, setReadingFile] = useState(false);
+  const [scanningCert, setScanningCert] = useState(false);
+  const [certAiSummary, setCertAiSummary] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -227,7 +231,9 @@ export function DriverLeaveModal({
   async function handleFileSelected(picked: File) {
     setFileError(null);
     setFormError(null);
+    setCertAiSummary(null);
     setReadingFile(true);
+    let preparedFile: File;
     try {
       const prepared = await prepareUploadFile(picked, 10);
       if (!prepared.ok) {
@@ -235,9 +241,47 @@ export function DriverLeaveModal({
         setFileError(prepared.error);
         return;
       }
-      setCertFile(prepared.file);
+      preparedFile = prepared.file;
+      setCertFile(preparedFile);
     } finally {
       setReadingFile(false);
+    }
+
+    // Auto-read medical certificates / ART notices with AI to prefill start date and rest days
+    if (leaveType === 'LICENCIA_MEDICA' || leaveType === 'ART') {
+      setScanningCert(true);
+      try {
+        const aiRes = await extractDocumentWithAi(preparedFile, {
+          docKind: 'MEDICAL_CERT',
+          requirementName: leaveType === 'ART' ? 'Denuncia o Certificado ART' : 'Certificado Médico',
+          ownerLabel: selectedDriver?.full_name,
+        });
+        if (aiRes.ok) {
+          const d = aiRes.data;
+          const nextStart = d.medicalStartDate || d.issueDate || startDate;
+          if (d.medicalStartDate || d.issueDate) {
+            setStartDate(nextStart);
+          }
+          if (d.medicalDays && d.medicalDays >= 1) {
+            setDaysCount(d.medicalDays);
+            setEndDate(addDaysIso(nextStart, d.medicalDays - 1));
+          } else if (d.expirationDate && d.expirationDate >= nextStart) {
+            setEndDate(d.expirationDate);
+            setDaysCount(calcInclusiveDays(nextStart, d.expirationDate));
+          }
+          if (d.summaryNote && !notes.trim()) {
+            setNotes(d.summaryNote);
+          }
+          if (d.summaryNote || d.medicalDays || d.medicalStartDate) {
+            setCertAiSummary(
+              d.summaryNote ||
+                `IA detectó reposo desde ${formatDateAr(nextStart)}${d.medicalDays ? ` (${d.medicalDays} días)` : ''}. Revisá las fechas arriba.`
+            );
+          }
+        }
+      } finally {
+        setScanningCert(false);
+      }
     }
   }
 
@@ -576,22 +620,42 @@ export function DriverLeaveModal({
           </Field>
         )}
 
-        <Field label="Adjuntar Certificado Médico / Denuncia ART / Notificación Firmada (opcional)">
+        <Field
+          label={
+            <span className="inline-flex items-center gap-1.5">
+              {(leaveType === 'LICENCIA_MEDICA' || leaveType === 'ART') && (
+                <Sparkles className="w-3.5 h-3.5 text-[var(--pf-brand)]" />
+              )}
+              Adjuntar Certificado Médico / Denuncia ART / Notificación Firmada (opcional)
+            </span>
+          }
+        >
           <FileDropzone
             accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp"
             onFileSelect={handleFileSelected}
-            loading={readingFile}
-            ready={Boolean(certFile)}
+            loading={readingFile || scanningCert}
+            ready={Boolean(certFile) && !scanningCert}
             error={fileError}
             title={
-              certFile
-                ? `Archivo listo: ${certFile.name} (${formatFileSize(certFile.size)})`
-                : editingLeave?.certificate_name
-                  ? `Reemplazar adjunto (${editingLeave.certificate_name})`
-                  : 'Tocá para subir foto del certificado o PDF firmado (máx. 10 MB)'
+              scanningCert
+                ? 'Leyendo certificado médico con IA (fechas y días de reposo)...'
+                : certFile
+                  ? `Archivo listo: ${certFile.name} (${formatFileSize(certFile.size)})`
+                  : editingLeave?.certificate_name
+                    ? `Reemplazar adjunto (${editingLeave.certificate_name})`
+                    : 'Tocá para subir foto del certificado o PDF firmado (máx. 10 MB)'
             }
-            subtitle="Compatible con Google Drive, cámara y archivos del equipo"
+            subtitle={
+              leaveType === 'LICENCIA_MEDICA' || leaveType === 'ART'
+                ? 'Compatible con Google Drive · IA sugiere automáticamente fecha de inicio y días de reposo'
+                : 'Compatible con Google Drive, cámara y archivos del equipo'
+            }
           />
+          {certAiSummary && (
+            <AlertBanner tone="ok" title="Certificado leído con IA" className="mt-2">
+              {certAiSummary}
+            </AlertBanner>
+          )}
         </Field>
 
         <Field label="Observaciones (opcional)">
@@ -607,12 +671,14 @@ export function DriverLeaveModal({
           <Button variant="tertiary" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" variant="primary" disabled={saving || readingFile}>
+          <Button type="submit" variant="primary" disabled={saving || readingFile || scanningCert}>
             {saving ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 Guardando...
               </>
+            ) : scanningCert ? (
+              'Analizando certificado...'
             ) : readingFile ? (
               'Leyendo archivo...'
             ) : editingLeave ? (

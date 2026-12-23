@@ -11,10 +11,12 @@ import {
   FileStack,
   FileText,
   Layers,
+  Loader2,
   MessageCircle,
   Phone,
   Plus,
   ShieldAlert,
+  Sparkles,
   Trash2,
   UserCheck,
   UserPlus,
@@ -40,7 +42,14 @@ import {
   getLeaveTypeMeta,
   JOB_ROLE_PRESETS,
 } from '../lib/driverHr';
-import { getSignedWorkOrderUrl, removeUnreferencedComplianceFiles, supabase } from '../lib/supabase';
+import { extractDocumentWithAi, type ExtractedDocumentData } from '../lib/documentAi';
+import {
+  formatFileSize,
+  getSignedWorkOrderUrl,
+  prepareUploadFile,
+  removeUnreferencedComplianceFiles,
+  supabase,
+} from '../lib/supabase';
 import type {
   ActiveSet,
   CompanyName,
@@ -66,6 +75,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
+  FileDropzone,
   IconButton,
   MetaTag,
   Modal,
@@ -175,8 +185,21 @@ export function DriversTab({
   const [shoeSize, setShoeSize] = useState('');
   const [bankAliasCbu, setBankAliasCbu] = useState('');
   const [fuelCardLabel, setFuelCardLabel] = useState('');
+  const [scannedDocFile, setScannedDocFile] = useState<File | null>(null);
+  const [scannedAi, setScannedAi] = useState<ExtractedDocumentData | null>(null);
+  const [scanningDriverDoc, setScanningDriverDoc] = useState(false);
+  const [scanDriverError, setScanDriverError] = useState<string | null>(null);
+  const [attachScannedToDossier, setAttachScannedToDossier] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  function resetDriverScanState() {
+    setScannedDocFile(null);
+    setScannedAi(null);
+    setScanningDriverDoc(false);
+    setScanDriverError(null);
+    setAttachScannedToDossier(true);
+  }
 
   function openNewDriver() {
     setEditingDriver(null);
@@ -201,6 +224,7 @@ export function DriversTab({
     setShoeSize('');
     setBankAliasCbu('');
     setFuelCardLabel('');
+    resetDriverScanState();
     setFormError(null);
     setShowDriverModal(true);
   }
@@ -228,8 +252,42 @@ export function DriversTab({
     setShoeSize(d.shoe_size ?? '');
     setBankAliasCbu(d.bank_alias_cbu ?? '');
     setFuelCardLabel(d.fuel_card_label ?? '');
+    resetDriverScanState();
     setFormError(null);
     setShowDriverModal(true);
+  }
+
+  async function handleScanDriverDocument(picked: File) {
+    setScanDriverError(null);
+    setScannedAi(null);
+    setScanningDriverDoc(true);
+    try {
+      const prepared = await prepareUploadFile(picked, 10);
+      if (!prepared.ok) {
+        setScannedDocFile(null);
+        setScanDriverError(prepared.error);
+        return;
+      }
+      setScannedDocFile(prepared.file);
+
+      const aiRes = await extractDocumentWithAi(prepared.file, {
+        docKind: 'DRIVER_LICENSE',
+        requirementName: 'Licencia de Conducir o DNI del Chofer',
+      });
+      if (!aiRes.ok) {
+        setScanDriverError(aiRes.error);
+        return;
+      }
+      const d = aiRes.data;
+      setScannedAi(d);
+      if (d.fullName) setFullName(d.fullName);
+      if (d.dni) setDni(d.dni);
+      if (d.cuilCuit) setCuilCuit(d.cuilCuit);
+      if (d.licenseCategories) setLicenseCategory(d.licenseCategories);
+      if (d.bloodType) setBloodType(d.bloodType);
+    } finally {
+      setScanningDriverDoc(false);
+    }
   }
 
   async function handleSaveDriver(e: FormEvent) {
@@ -272,6 +330,8 @@ export function DriversTab({
         fuel_card_label: fuelCardLabel.trim() || null,
       };
 
+      let savedDriverId = editingDriver?.id ?? null;
+
       if (editingDriver) {
         const { error } = await supabase
           .from('drivers')
@@ -285,7 +345,65 @@ export function DriversTab({
           .select()
           .single();
         if (error) throw error;
-        if (data) onSelectDriver(data.id);
+        if (data) {
+          savedDriverId = data.id;
+          onSelectDriver(data.id);
+        }
+      }
+
+      // If user scanned a Carnet or DNI photo and opted in, attach it directly to the driver's dossier!
+      if (savedDriverId && scannedDocFile && scannedAi && attachScannedToDossier) {
+        const isDniDoc =
+          Boolean(scannedAi.detectedDocType?.toUpperCase().includes('DNI')) &&
+          !scannedAi.licenseCategories &&
+          !scannedAi.expirationDate;
+        const targetReq = requirements.find(
+          (r) =>
+            r.entity_type === 'DRIVER' &&
+            r.is_active &&
+            (isDniDoc
+              ? r.code.toUpperCase().includes('DNI')
+              : r.code.toUpperCase().includes('CARNET') || r.code.toUpperCase().includes('LICENCIA'))
+        );
+
+        if (targetReq) {
+          const safeName = scannedDocFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          const uploadPath = `drivers/${savedDriverId}/${targetReq.code}_${Date.now()}_${safeName}`;
+          const { error: upErr } = await supabase.storage
+            .from('documentos')
+            .upload(uploadPath, scannedDocFile, {
+              upsert: true,
+              contentType: scannedDocFile.type,
+            });
+          if (!upErr) {
+            const existingRow = documents.find(
+              (d) => d.driver_id === savedDriverId && d.requirement_id === targetReq.id
+            );
+            const docPayload = {
+              requirement_id: targetReq.id,
+              driver_id: savedDriverId,
+              vehicle_id: null,
+              status:
+                !targetReq.has_expiration || scannedAi.expirationDate ? 'PRESENTADO' : 'PENDIENTE',
+              issue_date: scannedAi.issueDate || null,
+              expiration_date: targetReq.has_expiration ? scannedAi.expirationDate || null : null,
+              clause_verified: false,
+              document_number: scannedAi.documentNumber || cleanDni || null,
+              file_path: uploadPath,
+              file_name: scannedDocFile.name,
+              notes: scannedAi.summaryNote || null,
+              updated_by: userId,
+            };
+            if (existingRow) {
+              await supabase
+                .from('compliance_documents')
+                .update(docPayload)
+                .eq('id', existingRow.id);
+            } else {
+              await supabase.from('compliance_documents').insert(docPayload);
+            }
+          }
+        }
       }
 
       setShowDriverModal(false);
@@ -414,6 +532,65 @@ export function DriversTab({
       >
         <form onSubmit={handleSaveDriver} className="flex-1 overflow-y-auto p-5 space-y-4">
           {formError && <AlertBanner tone="danger">{formError}</AlertBanner>}
+
+          {/* Smart AI Autofill from Carnet / DNI Photo */}
+          <div className="p-3.5 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="pf-eyebrow flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[var(--pf-brand)]" />
+                Autocompletar desde foto de Licencia de Conducir o DNI (IA)
+              </p>
+              <span className="text-[11px] text-[var(--pf-ink-muted)]">Opcional</span>
+            </div>
+
+            <FileDropzone
+              accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp"
+              onFileSelect={handleScanDriverDocument}
+              loading={scanningDriverDoc}
+              ready={Boolean(scannedDocFile) && Boolean(scannedAi)}
+              error={scanDriverError}
+              icon={
+                scanningDriverDoc ? (
+                  <Loader2 className="w-4 h-4 text-[var(--pf-brand)] animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4 text-[var(--pf-brand)]" />
+                )
+              }
+              title={
+                scanningDriverDoc
+                  ? 'Leyendo foto con IA (nombre, DNI, categoría, vencimiento)...'
+                  : scannedDocFile
+                    ? `Leído: ${scannedDocFile.name} (${formatFileSize(scannedDocFile.size)})`
+                    : 'Tocá para sacar foto o subir Carnet / DNI y completar automático'
+              }
+              subtitle="Compatible con Google Drive y cámara · Revisá los campos antes de guardar"
+            />
+
+            {scannedAi && (
+              <div className="p-2.5 rounded-[4px] bg-[var(--pf-ok-soft)] border border-[var(--pf-ok-border)] text-xs space-y-1.5">
+                <p className="font-semibold text-[var(--pf-ok)]">
+                  {scannedAi.detectedDocType || 'Documento leído'} ·{' '}
+                  {scannedAi.summaryNote || 'Datos completados en el formulario'}
+                </p>
+                {scannedDocFile && (
+                  <label className="flex items-start gap-2 cursor-pointer text-[11px] text-[var(--pf-ink)]">
+                    <input
+                      type="checkbox"
+                      checked={attachScannedToDossier}
+                      onChange={(e) => setAttachScannedToDossier(e.target.checked)}
+                      className="mt-0.5 w-3.5 h-3.5 accent-[var(--pf-ok)] shrink-0"
+                    />
+                    <span>
+                      Guardar también esta foto en el legajo del chofer
+                      {scannedAi.expirationDate
+                        ? ` (con vencimiento ${formatDateAr(scannedAi.expirationDate)})`
+                        : ''}
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
 
           <Field label="Empresa *">
             <div className="grid grid-cols-2 gap-2">
