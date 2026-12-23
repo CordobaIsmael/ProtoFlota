@@ -377,3 +377,14 @@ export async function getSignedIncidentUrl(filePath: string): Promise<string | n
   }
   return data.signedUrl;
 }
+
+export async function getSignedLeaveUrl(filePath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage
+    .from('licencias')
+    .createSignedUrl(filePath, 60 * 30);
+  if (error || !data) {
+    console.error('Error generando URL firmada de licencia:', error);
+    return null;
+  }
+  return data.signedUrl;
+}

@@ -58,6 +58,49 @@ export interface Driver {
   license_category: string | null;
   onboarding_status: OnboardingStatus;
   notes: string | null;
+  hire_date: string | null;
+  job_role: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_phone: string | null;
+  blood_type: string | null;
+  health_insurance: string | null;
+  shirt_size: string | null;
+  pants_size: string | null;
+  shoe_size: string | null;
+  bank_alias_cbu: string | null;
+  fuel_card_label: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type LeaveType =
+  | 'VACACIONES'
+  | 'LICENCIA_MEDICA'
+  | 'ART'
+  | 'FRANCO'
+  | 'FALTA_CON_AVISO'
+  | 'FALTA_SIN_AVISO'
+  | 'SUSPENSION'
+  | 'OTRA';
+
+export type LeaveStatus = 'PROGRAMADA' | 'EN_CURSO' | 'FINALIZADA' | 'CANCELADA';
+
+export interface DriverLeave {
+  id: string;
+  driver_id: string;
+  company: CompanyName;
+  leave_type: LeaveType;
+  status: LeaveStatus;
+  vacation_period: number | null;
+  start_date: string;
+  end_date: string;
+  days_count: number;
+  replacement_driver_id: string | null;
+  replacement_driver_name: string | null;
+  certificate_path: string | null;
+  certificate_name: string | null;
+  notes: string | null;
+  created_by: string | null;
   created_at: string;
   updated_at: string;
 }

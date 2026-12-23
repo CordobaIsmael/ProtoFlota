@@ -38,6 +38,7 @@ import type {
   ComplianceDocument,
   DocumentRequirement,
   Driver,
+  DriverLeave,
   EntityType,
   FleetIncident,
   GpsIntegration,
@@ -92,6 +93,7 @@ export function App() {
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
   const [otProviders, setOtProviders] = useState<OtProvider[]>([]);
   const [incidents, setIncidents] = useState<FleetIncident[]>([]);
+  const [driverLeaves, setDriverLeaves] = useState<DriverLeave[]>([]);
   const [pendingOtDraft, setPendingOtDraft] = useState<OtDraftFromIncident | null>(null);
   const [focusOtSearch, setFocusOtSearch] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(false);
@@ -153,6 +155,7 @@ export function App() {
     setWorkOrders([]);
     setOtProviders([]);
     setIncidents([]);
+    setDriverLeaves([]);
     setSelectedVehicleId(null);
     setSelectedDriverId(null);
     setPendingOtDraft(null);
@@ -228,7 +231,7 @@ export function App() {
     setLoadingData(true);
     setDataError(null);
     try {
-      const [vRes, dRes, sRes, rRes, docRes, waRes, gpsRes, otRes, provRes, incRes] =
+      const [vRes, dRes, sRes, rRes, docRes, waRes, gpsRes, otRes, provRes, incRes, leavesRes] =
         await Promise.all([
           fetchAllRows<Vehicle>(() =>
             supabase.from('vehicles').select('*').order('plate', { ascending: true })
@@ -264,6 +267,12 @@ export function App() {
               .order('incident_date', { ascending: false })
               .order('incident_number', { ascending: false })
           ),
+          fetchAllRows<DriverLeave>(() =>
+            supabase
+              .from('driver_leaves')
+              .select('*')
+              .order('start_date', { ascending: false })
+          ),
         ]);
 
       const firstErr = [
@@ -277,6 +286,7 @@ export function App() {
         otRes.error,
         provRes.error,
         incRes.error,
+        leavesRes.error,
       ].find(Boolean);
 
       if (firstErr) {
@@ -293,6 +303,7 @@ export function App() {
       if (!otRes.error) setWorkOrders(otRes.data);
       if (!provRes.error) setOtProviders(provRes.data);
       if (!incRes.error) setIncidents(incRes.data);
+      if (!leavesRes.error) setDriverLeaves(leavesRes.data);
     } catch (err) {
       setDataError(err instanceof Error ? err.message : 'Error de red al cargar los datos.');
     } finally {
@@ -897,6 +908,7 @@ export function App() {
                   drivers={filteredDrivers}
                   allVehicles={vehicles}
                   allDrivers={drivers}
+                  driverLeaves={driverLeaves}
                   activeSets={filteredSets}
                   requirements={requirements}
                   documents={documents}
@@ -955,6 +967,10 @@ export function App() {
                 <DriversTab
                   key={`${companyFilter}-${driverFilterHint || 'drivers-default'}`}
                   drivers={filteredDrivers}
+                  allDrivers={drivers}
+                  driverLeaves={driverLeaves}
+                  activeSets={activeSets}
+                  vehicles={vehicles}
                   requirements={requirements}
                   documents={documents}
                   whatsappLogs={whatsappLogs}

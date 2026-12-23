@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
+  Briefcase,
+  CalendarDays,
   Check,
   CheckCircle2,
   Copy,
@@ -12,9 +14,11 @@ import {
   MessageCircle,
   Phone,
   Plus,
+  ShieldAlert,
   Trash2,
   UserCheck,
   UserPlus,
+  Users,
 } from 'lucide-react';
 import type { PdfBundleInitialSelection } from './PdfBundleModal';
 import {
@@ -27,21 +31,33 @@ import {
   friendlyDbError,
   getWhatsAppUrl,
   statusLabel,
+  todayLocalIso,
 } from '../lib/compliance';
+import {
+  addDaysIso,
+  computeVacationEntitlement,
+  getActiveDriverLeave,
+  getLeaveTypeMeta,
+  JOB_ROLE_PRESETS,
+} from '../lib/driverHr';
 import { getSignedWorkOrderUrl, removeUnreferencedComplianceFiles, supabase } from '../lib/supabase';
 import type {
+  ActiveSet,
   CompanyName,
   ComplianceDocument,
   DocumentRequirement,
   Driver,
+  DriverLeave,
   EmploymentType,
   EvaluatedItem,
   OnboardingStatus,
   OperationScope,
+  Vehicle,
   WhatsAppLog,
   WorkOrder,
 } from '../types/fleet';
 import { DocumentModal } from './DocumentModal';
+import { DriverDossierLeavesCard, DriverLeavesSection } from './DriverLeavesView';
 import {
   AlertBanner,
   Button,
@@ -61,6 +77,7 @@ import {
   SegmentedFilter,
   SelectInput,
   StatusBadge,
+  TabBar,
   TextArea,
   TextInput,
   complianceStatusToTone,
@@ -68,6 +85,10 @@ import {
 
 interface DriversTabProps {
   drivers: Driver[];
+  allDrivers: Driver[];
+  driverLeaves: DriverLeave[];
+  activeSets: ActiveSet[];
+  vehicles: Vehicle[];
   requirements: DocumentRequirement[];
   documents: ComplianceDocument[];
   whatsappLogs: WhatsAppLog[];
@@ -84,6 +105,10 @@ interface DriversTabProps {
 
 export function DriversTab({
   drivers,
+  allDrivers,
+  driverLeaves,
+  activeSets,
+  vehicles,
   requirements,
   documents,
   whatsappLogs,
@@ -97,7 +122,21 @@ export function DriversTab({
   onOpenBulkUpload,
   onReload,
 }: DriversTabProps) {
-  const [filter, setFilter] = useState<string>(initialFilter || 'ALL');
+  const [subTab, setSubTab] = useState<'legajos' | 'licencias'>(
+    initialFilter === 'LICENCIAS' ? 'licencias' : 'legajos'
+  );
+  const [filter, setFilter] = useState<string>(
+    initialFilter && initialFilter !== 'LICENCIAS' ? initialFilter : 'ALL'
+  );
+
+  useEffect(() => {
+    if (initialFilter === 'LICENCIAS') {
+      setSubTab('licencias');
+    } else if (initialFilter) {
+      setSubTab('legajos');
+      setFilter(initialFilter);
+    }
+  }, [initialFilter]);
   const [search, setSearch] = useState('');
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [editingDriver, setEditingDriver] = useState<Driver | null>(null);
@@ -124,6 +163,18 @@ export function DriversTab({
   const [licenseCategory, setLicenseCategory] = useState('E1 Interjurisdiccional');
   const [onboardingStatus, setOnboardingStatus] = useState<OnboardingStatus>('EN_ALTA');
   const [notes, setNotes] = useState('');
+  // Ficha Laboral fields
+  const [hireDate, setHireDate] = useState('');
+  const [jobRole, setJobRole] = useState('');
+  const [emergencyContactName, setEmergencyContactName] = useState('');
+  const [emergencyContactPhone, setEmergencyContactPhone] = useState('');
+  const [bloodType, setBloodType] = useState('');
+  const [healthInsurance, setHealthInsurance] = useState('');
+  const [shirtSize, setShirtSize] = useState('');
+  const [pantsSize, setPantsSize] = useState('');
+  const [shoeSize, setShoeSize] = useState('');
+  const [bankAliasCbu, setBankAliasCbu] = useState('');
+  const [fuelCardLabel, setFuelCardLabel] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -139,6 +190,17 @@ export function DriversTab({
     setLicenseCategory('E1 Interjurisdiccional');
     setOnboardingStatus('EN_ALTA');
     setNotes('');
+    setHireDate('');
+    setJobRole('');
+    setEmergencyContactName('');
+    setEmergencyContactPhone('');
+    setBloodType('');
+    setHealthInsurance('');
+    setShirtSize('');
+    setPantsSize('');
+    setShoeSize('');
+    setBankAliasCbu('');
+    setFuelCardLabel('');
     setFormError(null);
     setShowDriverModal(true);
   }
@@ -155,6 +217,17 @@ export function DriversTab({
     setLicenseCategory(d.license_category ?? '');
     setOnboardingStatus(d.onboarding_status);
     setNotes(d.notes ?? '');
+    setHireDate(d.hire_date ?? '');
+    setJobRole(d.job_role ?? '');
+    setEmergencyContactName(d.emergency_contact_name ?? '');
+    setEmergencyContactPhone(d.emergency_contact_phone ?? '');
+    setBloodType(d.blood_type ?? '');
+    setHealthInsurance(d.health_insurance ?? '');
+    setShirtSize(d.shirt_size ?? '');
+    setPantsSize(d.pants_size ?? '');
+    setShoeSize(d.shoe_size ?? '');
+    setBankAliasCbu(d.bank_alias_cbu ?? '');
+    setFuelCardLabel(d.fuel_card_label ?? '');
     setFormError(null);
     setShowDriverModal(true);
   }
@@ -186,6 +259,17 @@ export function DriversTab({
         license_category: licenseCategory.trim() || null,
         onboarding_status: onboardingStatus,
         notes: notes.trim() || null,
+        hire_date: hireDate || null,
+        job_role: jobRole.trim() || null,
+        emergency_contact_name: emergencyContactName.trim() || null,
+        emergency_contact_phone: emergencyContactPhone.trim() || null,
+        blood_type: bloodType.trim().toUpperCase() || null,
+        health_insurance: healthInsurance.trim() || null,
+        shirt_size: shirtSize.trim().toUpperCase() || null,
+        pants_size: pantsSize.trim() || null,
+        shoe_size: shoeSize.trim() || null,
+        bank_alias_cbu: bankAliasCbu.trim() || null,
+        fuel_card_label: fuelCardLabel.trim() || null,
       };
 
       if (editingDriver) {
@@ -318,11 +402,14 @@ export function DriversTab({
     : null;
 
   function renderDriverModal() {
+    const currentYear = Number(todayLocalIso().slice(0, 4));
+    const hirePreview = hireDate ? computeVacationEntitlement(hireDate, currentYear) : null;
+
     return (
       <Modal
-        eyebrow="Personal de Conducción"
+        eyebrow="Personal de Conducción · Ficha Laboral"
         title={editingDriver ? `Editar a ${editingDriver.full_name}` : 'Alta de Nuevo Chofer'}
-        size="md"
+        size="lg"
         onClose={() => setShowDriverModal(false)}
       >
         <form onSubmit={handleSaveDriver} className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -452,6 +539,136 @@ export function DriversTab({
             />
           </Field>
 
+          {/* Ficha Laboral, Emergencia y Talles */}
+          <div className="p-3.5 rounded-[4px] bg-[var(--pf-inset-subtle)] border border-[var(--pf-border)] space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--pf-divider)] pb-2">
+              <p className="pf-eyebrow flex items-center gap-1.5">
+                <Briefcase className="w-3.5 h-3.5 text-[var(--pf-brand)]" />
+                Ficha Laboral, Emergencia y Talles
+              </p>
+              <span className="text-[11px] text-[var(--pf-ink-muted)]">Opcional</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field
+                label="Fecha de Ingreso (calcula vacaciones)"
+                hint={
+                  hirePreview?.entitledDays !== null && hirePreview?.entitledDays !== undefined
+                    ? `Antigüedad: ${hirePreview.seniorityLabel} · ${hirePreview.entitledDays} días (${currentYear})`
+                    : undefined
+                }
+              >
+                <TextInput
+                  type="date"
+                  mono
+                  value={hireDate}
+                  onChange={(e) => setHireDate(e.target.value)}
+                />
+              </Field>
+              <Field label="Puesto / Categoría CCT">
+                <TextInput
+                  type="text"
+                  list="pf-job-roles"
+                  value={jobRole}
+                  onChange={(e) => setJobRole(e.target.value)}
+                  placeholder="Ej. Conductor 1ª Cat. Larga Distancia"
+                />
+                <datalist id="pf-job-roles">
+                  {JOB_ROLE_PRESETS.map((r) => (
+                    <option key={r} value={r} />
+                  ))}
+                </datalist>
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Contacto de Emergencia (Nombre y vínculo)">
+                <TextInput
+                  type="text"
+                  value={emergencyContactName}
+                  onChange={(e) => setEmergencyContactName(e.target.value)}
+                  placeholder="Ej. María Gómez (Esposa)"
+                />
+              </Field>
+              <Field label="Teléfono de Emergencia">
+                <TextInput
+                  type="tel"
+                  mono
+                  value={emergencyContactPhone}
+                  onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                  placeholder="Ej. 291 412-3456"
+                />
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <Field label="Obra Social / ART" className="col-span-2">
+                <TextInput
+                  type="text"
+                  value={healthInsurance}
+                  onChange={(e) => setHealthInsurance(e.target.value)}
+                  placeholder="Ej. OSCHOCA / Prevención ART"
+                />
+              </Field>
+              <Field label="Grupo Sang.">
+                <TextInput
+                  type="text"
+                  mono
+                  value={bloodType}
+                  onChange={(e) => setBloodType(e.target.value)}
+                  placeholder="O+"
+                />
+              </Field>
+              <Field label="Talle Botines">
+                <TextInput
+                  type="text"
+                  mono
+                  value={shoeSize}
+                  onChange={(e) => setShoeSize(e.target.value)}
+                  placeholder="42"
+                />
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <Field label="Camisa / Campera">
+                <TextInput
+                  type="text"
+                  value={shirtSize}
+                  onChange={(e) => setShirtSize(e.target.value)}
+                  placeholder="XL"
+                />
+              </Field>
+              <Field label="Pantalón">
+                <TextInput
+                  type="text"
+                  mono
+                  value={pantsSize}
+                  onChange={(e) => setPantsSize(e.target.value)}
+                  placeholder="46"
+                />
+              </Field>
+              <Field label="Tarjeta Combustible" className="col-span-2">
+                <TextInput
+                  type="text"
+                  value={fuelCardLabel}
+                  onChange={(e) => setFuelCardLabel(e.target.value)}
+                  placeholder="Ej. YPF Ruta / Axion"
+                />
+              </Field>
+            </div>
+
+            <Field label="Alias / CBU (viáticos o adelantos)">
+              <TextInput
+                type="text"
+                mono
+                value={bankAliasCbu}
+                onChange={(e) => setBankAliasCbu(e.target.value)}
+                placeholder="Ej. juan.perez.mp o CBU 22 dígitos"
+              />
+            </Field>
+          </div>
+
           <Field label="Notas">
             <TextArea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
@@ -488,6 +705,24 @@ export function DriversTab({
     };
     const sortedItems = ev.items.slice().sort((a, b) => itemRank[a.status] - itemRank[b.status]);
     const blockingItemsCount = ev.blockingCount;
+    const todayIso = todayLocalIso();
+    const activeLeave = getActiveDriverLeave(selectedDriver.id, driverLeaves, todayIso);
+    const activeLeaveMeta = activeLeave ? getLeaveTypeMeta(activeLeave.leave_type) : null;
+    const currentYear = Number(todayIso.slice(0, 4));
+    const driverEntitlement = computeVacationEntitlement(selectedDriver.hire_date, currentYear, todayIso);
+    const hasAnyHrDetail = Boolean(
+      selectedDriver.hire_date ||
+        selectedDriver.job_role ||
+        selectedDriver.emergency_contact_name ||
+        selectedDriver.emergency_contact_phone ||
+        selectedDriver.health_insurance ||
+        selectedDriver.blood_type ||
+        selectedDriver.shirt_size ||
+        selectedDriver.pants_size ||
+        selectedDriver.shoe_size ||
+        selectedDriver.fuel_card_label ||
+        selectedDriver.bank_alias_cbu
+    );
 
     return (
       <div className="space-y-4">
@@ -523,6 +758,22 @@ export function DriversTab({
         {actionError && (
           <AlertBanner tone="danger" onDismiss={() => setActionError(null)}>
             {actionError}
+          </AlertBanner>
+        )}
+
+        {activeLeave && activeLeaveMeta && (
+          <AlertBanner
+            tone={
+              activeLeave.leave_type === 'LICENCIA_MEDICA' || activeLeave.leave_type === 'ART'
+                ? 'danger'
+                : 'warn'
+            }
+            title={`Chofer ausente hoy · ${activeLeaveMeta.label} (${formatDateAr(activeLeave.start_date)} al ${formatDateAr(activeLeave.end_date)})`}
+          >
+            Reincorpora el <strong className="font-mono-tech">{formatDateAr(addDaysIso(activeLeave.end_date, 1))}</strong>
+            {activeLeave.replacement_driver_name
+              ? ` · Cubre su unidad: ${activeLeave.replacement_driver_name}.`
+              : ' · Sin reemplazo asignado todavía.'}
           </AlertBanner>
         )}
 
@@ -632,6 +883,117 @@ export function DriversTab({
                   </div>
                 )}
               </dl>
+            </div>
+
+            {/* Ficha Laboral & Emergencia Card */}
+            <div className="bg-[var(--pf-surface)] border border-[var(--pf-border)]">
+              <div className="px-4 py-3 border-b border-[var(--pf-divider)] flex items-center justify-between gap-2">
+                <p className="pf-eyebrow flex items-center gap-1.5">
+                  <Briefcase className="w-3.5 h-3.5 text-[var(--pf-brand)]" />
+                  Ficha Laboral y Emergencia
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openEditDriver(selectedDriver)}
+                  className="text-xs font-semibold text-[var(--pf-brand)] hover:underline cursor-pointer"
+                >
+                  {hasAnyHrDetail ? 'Editar' : '+ Completar'}
+                </button>
+              </div>
+              {!hasAnyHrDetail ? (
+                <div className="p-4 text-xs text-[var(--pf-ink-muted)]">
+                  Sin fecha de ingreso, contacto de emergencia ni talles cargados todavía. Tocá{' '}
+                  <button
+                    type="button"
+                    onClick={() => openEditDriver(selectedDriver)}
+                    className="font-semibold text-[var(--pf-ink)] underline cursor-pointer"
+                  >
+                    Completar
+                  </button>{' '}
+                  para habilitar el cálculo automático de vacaciones.
+                </div>
+              ) : (
+                <dl className="divide-y divide-[var(--pf-divider)] text-xs">
+                  {selectedDriver.hire_date && (
+                    <div className="px-4 py-2 flex items-center justify-between gap-2">
+                      <dt className="text-[var(--pf-ink-muted)]">Ingreso / Antigüedad</dt>
+                      <dd className="font-mono-tech font-semibold text-[var(--pf-ink)] text-right">
+                        {formatDateAr(selectedDriver.hire_date)} ({driverEntitlement.seniorityLabel})
+                      </dd>
+                    </div>
+                  )}
+                  {selectedDriver.job_role && (
+                    <div className="px-4 py-2 flex items-center justify-between gap-2">
+                      <dt className="text-[var(--pf-ink-muted)]">Puesto / Cat.</dt>
+                      <dd className="font-medium text-[var(--pf-ink)] text-right">
+                        {selectedDriver.job_role}
+                      </dd>
+                    </div>
+                  )}
+                  {(selectedDriver.emergency_contact_name || selectedDriver.emergency_contact_phone) && (
+                    <div className="px-4 py-2 flex items-start justify-between gap-2 bg-[var(--pf-danger-soft)]/35">
+                      <dt className="text-[var(--pf-danger)] font-semibold flex items-center gap-1 shrink-0">
+                        <ShieldAlert className="w-3.5 h-3.5" />
+                        Emergencia
+                      </dt>
+                      <dd className="text-right min-w-0">
+                        {selectedDriver.emergency_contact_name && (
+                          <p className="font-semibold text-[var(--pf-ink)]">
+                            {selectedDriver.emergency_contact_name}
+                          </p>
+                        )}
+                        {selectedDriver.emergency_contact_phone && (
+                          <a
+                            href={`tel:${selectedDriver.emergency_contact_phone.replace(/[^\d+]/g, '')}`}
+                            className="font-mono-tech font-bold text-[var(--pf-danger)] hover:underline"
+                          >
+                            {selectedDriver.emergency_contact_phone}
+                          </a>
+                        )}
+                      </dd>
+                    </div>
+                  )}
+                  {(selectedDriver.health_insurance || selectedDriver.blood_type) && (
+                    <div className="px-4 py-2 flex items-center justify-between gap-2">
+                      <dt className="text-[var(--pf-ink-muted)]">Obra Social / Sangre</dt>
+                      <dd className="font-medium text-[var(--pf-ink)] text-right">
+                        {selectedDriver.health_insurance || '—'}
+                        {selectedDriver.blood_type ? ` · Grupo ${selectedDriver.blood_type}` : ''}
+                      </dd>
+                    </div>
+                  )}
+                  {(selectedDriver.shirt_size || selectedDriver.pants_size || selectedDriver.shoe_size) && (
+                    <div className="px-4 py-2 flex items-center justify-between gap-2">
+                      <dt className="text-[var(--pf-ink-muted)]">Talles Ropa / EPP</dt>
+                      <dd className="font-mono-tech font-medium text-[var(--pf-ink)] text-right">
+                        {[
+                          selectedDriver.shirt_size ? `Sup: ${selectedDriver.shirt_size}` : null,
+                          selectedDriver.pants_size ? `Pant: ${selectedDriver.pants_size}` : null,
+                          selectedDriver.shoe_size ? `Botín: ${selectedDriver.shoe_size}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedDriver.fuel_card_label && (
+                    <div className="px-4 py-2 flex items-center justify-between gap-2">
+                      <dt className="text-[var(--pf-ink-muted)]">Tarjeta Combustible</dt>
+                      <dd className="font-medium text-[var(--pf-ink)] text-right">
+                        {selectedDriver.fuel_card_label}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedDriver.bank_alias_cbu && (
+                    <div className="px-4 py-2 flex items-center justify-between gap-2">
+                      <dt className="text-[var(--pf-ink-muted)]">Alias / CBU</dt>
+                      <dd className="font-mono-tech text-[11px] font-medium text-[var(--pf-ink)] text-right break-all">
+                        {selectedDriver.bank_alias_cbu}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )}
             </div>
 
             {/* Level -1 WhatsApp Dispatch Terminal */}
@@ -813,6 +1175,15 @@ export function DriversTab({
               </div>
             </section>
 
+            <DriverDossierLeavesCard
+              driver={selectedDriver}
+              allDrivers={allDrivers}
+              leaves={driverLeaves}
+              userId={userId}
+              onEditDriver={() => openEditDriver(selectedDriver)}
+              onReload={onReload}
+            />
+
             <section className="space-y-3">
               <SectionHeader
                 title="Órdenes de Trabajo del Chofer"
@@ -903,29 +1274,46 @@ export function DriversTab({
   }
 
   // List view — summary metrics for instant situational awareness
+  const todayIso = todayLocalIso();
+  const activeLeaveByDriver = new Map<string, DriverLeave>();
+  for (const d of drivers) {
+    const active = getActiveDriverLeave(d.id, driverLeaves, todayIso);
+    if (active) activeLeaveByDriver.set(d.id, active);
+  }
+
   const allEvaluated = drivers
     .filter((d) => d.onboarding_status !== 'BAJA')
-    .map((d) => ({ driver: d, eval: evaluateDriver(d, requirements, documents) }));
+    .map((d) => ({
+      driver: d,
+      eval: evaluateDriver(d, requirements, documents),
+      activeLeave: activeLeaveByDriver.get(d.id) ?? null,
+    }));
   const bajaEvaluated = drivers
     .filter((d) => d.onboarding_status === 'BAJA')
-    .map((d) => ({ driver: d, eval: evaluateDriver(d, requirements, documents) }));
+    .map((d) => ({
+      driver: d,
+      eval: evaluateDriver(d, requirements, documents),
+      activeLeave: null as DriverLeave | null,
+    }));
 
   const driversEnAltaCount = allEvaluated.filter((x) => x.driver.onboarding_status === 'EN_ALTA').length;
   const driversNoAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'NO_APTO').length;
   const driversAptoCount = allEvaluated.filter((x) => x.eval.aptitude === 'APTO').length;
+  const driversOnLeaveCount = allEvaluated.filter((x) => Boolean(x.activeLeave)).length;
 
   const sourceDrivers = filter === 'BAJA' ? bajaEvaluated : allEvaluated;
   const evaluated = sourceDrivers
-    .filter(({ driver, eval: ev }) => {
+    .filter(({ driver, eval: ev, activeLeave }) => {
       if (filter === 'EN_ALTA' && driver.onboarding_status !== 'EN_ALTA') return false;
       if (filter === 'ACTIVO' && driver.onboarding_status !== 'ACTIVO') return false;
       if (filter === 'APTO' && ev.aptitude !== 'APTO') return false;
       if (filter === 'PROPIO' && driver.employment_type !== 'PROPIO') return false;
       if (filter === 'TERCERO' && driver.employment_type !== 'TERCERO') return false;
       if (filter === 'NO_APTO' && ev.aptitude !== 'NO_APTO') return false;
+      if (filter === 'DE_LICENCIA' && !activeLeave) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
-        const hay = `${driver.full_name} ${driver.dni} ${driver.cuil_cuit ?? ''}`.toLowerCase();
+        const hay = `${driver.full_name} ${driver.dni} ${driver.cuil_cuit ?? ''} ${driver.job_role ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -943,9 +1331,9 @@ export function DriversTab({
     <div className="space-y-4">
       <PageHeader
         eyebrow="Personal Habilitado · Nómina y Terceros"
-        title="Choferes y Altas"
-        count={evaluated.length}
-        description="Checklist automático por modalidad y reclamo directo por WhatsApp."
+        title="Choferes, Vacaciones y Licencias"
+        count={subTab === 'legajos' ? evaluated.length : undefined}
+        description="Legajos documentales, ficha laboral, cálculo automático de vacaciones por antigüedad y control de ausencias."
         actions={
           <>
             <Button variant="secondary" size="md" onClick={onOpenBulkUpload}>
@@ -958,7 +1346,42 @@ export function DriversTab({
             </Button>
           </>
         }
+        bottomSlot={
+          <TabBar
+            value={subTab}
+            onChange={setSubTab}
+            items={[
+              {
+                value: 'legajos',
+                label: 'Legajos y Altas',
+                count: allEvaluated.length,
+                icon: Users,
+              },
+              {
+                value: 'licencias',
+                label: 'Vacaciones y Licencias',
+                count: driversOnLeaveCount > 0 ? `${driversOnLeaveCount} hoy` : driverLeaves.filter((l) => drivers.some((d) => d.id === l.driver_id)).length,
+                icon: CalendarDays,
+              },
+            ]}
+          />
+        }
       />
+
+      {subTab === 'licencias' ? (
+        <DriverLeavesSection
+          drivers={drivers}
+          allDrivers={allDrivers}
+          leaves={driverLeaves}
+          activeSets={activeSets}
+          vehicles={vehicles}
+          userId={userId}
+          onSelectDriver={(id) => onSelectDriver(id)}
+          onEditDriver={(drv) => openEditDriver(drv)}
+          onReload={onReload}
+        />
+      ) : (
+      <>
 
       {/* Compact Onboarding Funnel Strip — reflects real driver readiness pipeline */}
       <div className="grid grid-cols-1 sm:grid-cols-3 border-y border-[var(--pf-border)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--pf-divider)]">
@@ -1046,6 +1469,9 @@ export function DriversTab({
               { value: 'ACTIVO', label: 'Activos' },
               { value: 'PROPIO', label: 'Propios (F.931)' },
               { value: 'TERCERO', label: 'Terceros / Mono' },
+              ...(driversOnLeaveCount > 0
+                ? [{ value: 'DE_LICENCIA', label: `De Licencia (${driversOnLeaveCount})` }]
+                : []),
               ...(bajaEvaluated.length > 0
                 ? [{ value: 'BAJA', label: `Baja (${bajaEvaluated.length})` }]
                 : []),
@@ -1085,9 +1511,10 @@ export function DriversTab({
           </div>
 
           <div className="divide-y divide-[var(--pf-divider)]">
-            {evaluated.map(({ driver, eval: ev }) => {
+            {evaluated.map(({ driver, eval: ev, activeLeave }) => {
               const wa = buildDriverWhatsAppMessage(driver, ev);
               const tone = complianceStatusToTone(ev.aptitude);
+              const leaveMeta = activeLeave ? getLeaveTypeMeta(activeLeave.leave_type) : null;
 
               return (
                 <div
@@ -1110,9 +1537,15 @@ export function DriversTab({
                             ALTA
                           </MetaTag>
                         )}
+                        {activeLeave && leaveMeta && (
+                          <StatusBadge tone={leaveMeta.tone} showDot={false}>
+                            {leaveMeta.shortLabel}
+                          </StatusBadge>
+                        )}
                       </div>
                       <p className="font-mono-tech text-xs text-[var(--pf-ink-muted)] mt-0.5">
                         DNI {driver.dni}
+                        {driver.job_role ? ` · ${driver.job_role}` : ''}
                       </p>
                     </div>
                     <div className="lg:hidden">
@@ -1199,6 +1632,8 @@ export function DriversTab({
             })}
           </div>
         </div>
+      )}
+      </>
       )}
 
       {showDriverModal && renderDriverModal()}

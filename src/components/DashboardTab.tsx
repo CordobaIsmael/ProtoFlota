@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
+  CalendarDays,
   Check,
   Copy,
   FileStack,
@@ -16,16 +17,20 @@ import {
   evaluateActiveSet,
   evaluateDriver,
   evaluateVehicle,
+  formatDateAr,
   friendlyDbError,
   getWhatsAppUrl,
   statusLabel,
+  todayLocalIso,
 } from '../lib/compliance';
+import { getActiveDriverLeave, getLeaveTypeMeta } from '../lib/driverHr';
 import { supabase } from '../lib/supabase';
 import type {
   ActiveSet,
   ComplianceDocument,
   DocumentRequirement,
   Driver,
+  DriverLeave,
   Vehicle,
 } from '../types/fleet';
 import {
@@ -53,6 +58,7 @@ interface DashboardTabProps {
   drivers: Driver[];
   allVehicles: Vehicle[];
   allDrivers: Driver[];
+  driverLeaves: DriverLeave[];
   activeSets: ActiveSet[];
   requirements: DocumentRequirement[];
   documents: ComplianceDocument[];
@@ -69,6 +75,7 @@ export function DashboardTab({
   drivers,
   allVehicles,
   allDrivers,
+  driverLeaves,
   activeSets,
   requirements,
   documents,
@@ -98,6 +105,11 @@ export function DashboardTab({
   const activeVehicles = vehicles.filter((v) => v.status !== 'BAJA');
   const activeDrivers = drivers.filter((d) => d.onboarding_status !== 'BAJA');
   const currentSets = activeSets.filter((s) => !s.ended_at);
+  const todayIso = todayLocalIso();
+
+  const absentTodayList = activeDrivers
+    .map((d) => ({ driver: d, leave: getActiveDriverLeave(d.id, driverLeaves, todayIso) }))
+    .filter((x): x is { driver: Driver; leave: DriverLeave } => Boolean(x.leave));
 
   // Evaluate everything (Active Sets use allVehicles/allDrivers so cross-company sets remain accurate under company filters)
   const vehicleEvals = activeVehicles.map((v) => ({
@@ -359,6 +371,38 @@ export function DashboardTab({
         </AlertBanner>
       )}
 
+      {absentTodayList.length > 0 && (
+        <AlertBanner
+          tone="info"
+          title={`Personal en vacaciones / licencia hoy (${absentTodayList.length})`}
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onJumpTab('drivers', 'LICENCIAS')}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              Ver Vacaciones y Licencias
+            </Button>
+          }
+        >
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            {absentTodayList.slice(0, 6).map(({ driver, leave }) => (
+              <button
+                key={leave.id}
+                type="button"
+                onClick={() => onNavigateDriver(driver.id)}
+                className="text-left hover:underline cursor-pointer"
+              >
+                <strong>{driver.full_name}</strong> ({getLeaveTypeMeta(leave.leave_type).shortLabel} hasta{' '}
+                <span className="font-mono-tech">{formatDateAr(leave.end_date)}</span>
+                {leave.replacement_driver_name ? ` · Cubre: ${leave.replacement_driver_name}` : ''})
+              </button>
+            ))}
+          </div>
+        </AlertBanner>
+      )}
+
       {/* Open-Canvas 4-Column Operational Telemetry Band — contextualized with readiness ratios */}
       <MetricStrip columns={4}>
         <MetricCell
@@ -578,6 +622,27 @@ export function DashboardTab({
                         </p>
                       </button>
                     </div>
+
+                    {/* Active Leave Notice on Set */}
+                    {ev.driver && (() => {
+                      const activeLeave = getActiveDriverLeave(ev.driver.id, driverLeaves, todayIso);
+                      if (!activeLeave) return null;
+                      const meta = getLeaveTypeMeta(activeLeave.leave_type);
+                      return (
+                        <div className="px-3.5 py-2 bg-[var(--pf-info-soft)] border-b border-[var(--pf-info-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--pf-info)]">
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                            Chofer en {meta.shortLabel} hasta{' '}
+                            <span className="font-mono-tech">{formatDateAr(activeLeave.end_date)}</span>
+                          </span>
+                          <span className="font-medium text-[var(--pf-ink-secondary)]">
+                            {activeLeave.replacement_driver_name
+                              ? `Cubre: ${activeLeave.replacement_driver_name}`
+                              : 'Sin reemplazo asignado'}
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     {/* Blockers / Warnings Inline Strip */}
                     {ev.blockers.length > 0 && (
