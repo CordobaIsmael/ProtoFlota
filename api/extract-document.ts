@@ -295,11 +295,11 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    // 4. Call Gemini 2.5 Flash REST API with strict JSON schema
-    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+    // 4. Call Gemini REST API with strict JSON schema (gemini-3.5-flash-lite is the current model for new AI Studio keys)
+    const primaryModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+    const candidateModels = Array.from(
+      new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-3-flash'])
+    );
 
     const prompt = buildPrompt(
       docKind,
@@ -307,40 +307,60 @@ export async function POST(request: Request): Promise<Response> {
       sanitizeString(body.ownerLabel, 120) ?? undefined
     );
 
-    const geminiRes = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType,
-                  data: fileBase64,
-                },
+    const requestBody = JSON.stringify({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: prompt },
+            {
+              inlineData: {
+                mimeType,
+                data: fileBase64,
               },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
+            },
+          ],
         },
-      }),
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: RESPONSE_SCHEMA,
+      },
     });
 
-    if (!geminiRes.ok) {
-      const errBody = await geminiRes.text().catch(() => '');
-      console.error('extract-document: Gemini API error', geminiRes.status, errBody.slice(0, 400));
+    let geminiRes: Response | null = null;
+    let lastErrBody = '';
+
+    for (const model of candidateModels) {
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+      const res = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+      });
+      if (res.ok) {
+        geminiRes = res;
+        break;
+      }
+      lastErrBody = await res.text().catch(() => '');
+      console.error('extract-document: Gemini API error', model, res.status, lastErrBody.slice(0, 400));
+      geminiRes = res;
+      // Only fall back to next model when Google returns 404 (model retired / unavailable)
+      if (res.status !== 404) {
+        break;
+      }
+    }
+
+    if (!geminiRes || !geminiRes.ok) {
+      const status = geminiRes?.status ?? 502;
       metric('document_ai.extracted', 1, { outcome: 'provider_error', doc_kind: docKind });
       const userMsg =
-        geminiRes.status === 429
+        status === 429
           ? 'Se alcanzó temporalmente el límite de consultas gratuitas de IA. Podés completar los datos manualmente.'
-          : geminiRes.status === 400 || geminiRes.status === 403
+          : status === 400 || status === 403
             ? 'La clave GEMINI_API_KEY de Vercel parece inválida o sin permisos. Revisala en Settings → Environment Variables.'
             : 'No se pudo analizar el documento con IA en este momento. Podés cargar los datos manualmente.';
       return Response.json({ error: userMsg }, { status: 502 });
